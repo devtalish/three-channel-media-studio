@@ -1,0 +1,20 @@
+name = "three-channel-media-studio-api"
+main = "src/index.js"
+compatibility_date = "2026-12-21"
+workers_dev = true
+
+[vars]
+APP_ENV = "production"
+GLOBAL_PAUSED = "true"
+ZERO_SPEND_ONLY = "true"
+ALLOWED_ORIGINS = "http://localhost:8788"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "three-channel-media-studio"
+database_id = "REPLACE_AFTER_CREATING_D1"
+
+# Add an R2 binding only after creating a private bucket and confirming current account limits.
+# [[r2_buckets]]
+# binding = "MEDIA"
+# bucket_name = "three-channel-media-studio-media"
