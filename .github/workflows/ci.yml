@@ -28,3 +28,13 @@ jobs:
           assert db.execute('PRAGMA foreign_key_check').fetchall() == []
           print('Schema valid; channel seeds and foreign keys verified.')
           PY
+
+      - name: Validate deployment configuration syntax
+        run: |
+          ruby -e 'require "yaml"; ARGV.each { |f| YAML.load_file(f, aliases: true) }; puts "Workflow YAML valid."' .github/workflows/*.yml
+          python - <<'PY'
+          import tomllib
+          from pathlib import Path
+          tomllib.loads(Path('apps/api/wrangler.toml').read_text())
+          print('Wrangler TOML valid.')
+          PY
