@@ -17,6 +17,9 @@ export default {async fetch(req,env){
  if(!u.pathname.startsWith("/api/"))return json({error:"NOT_FOUND"},404,h);
  if(!await owner(req,env))return json({error:"UNAUTHORIZED"},401,h);
  const actor="owner";
+ const known=["/api/channels","/api/status","/api/jobs","/api/ideas","/api/assets","/api/approvals","/api/claims","/api/quotas","/api/audit"].includes(u.pathname)||/^\\/api\\/jobs\\/[a-f0-9-]+$/i.test(u.pathname)||/^\\/api\\/assets\\/[a-f0-9-]+\\/rights-review$/i.test(u.pathname);
+ if(!known)return json({error:"NOT_FOUND"},404,h);
+ if(["POST","PATCH"].includes(req.method)&&Number(req.headers.get("Content-Length")||0)>32768)return bad("BODY_TOO_LARGE",413);
  try{
   if(u.pathname==="/api/channels"&&req.method==="GET"){if(!env.DB)return json({channels:CHANNELS.map(c=>({...c,timezone:"Asia/Karachi",enabled:0,publishing_enabled:0})),database:"not_configured"},200,h);const r=await env.DB.prepare("SELECT id,slug,name,category,timezone,enabled,publishing_enabled FROM channels ORDER BY slug").all();return json({channels:r.results||[]},200,h)}
   if(u.pathname==="/api/jobs"&&req.method==="POST"&&paused(env))return json({error:"PRODUCTION_PAUSED",message:"Production is paused by default."},423,h);
