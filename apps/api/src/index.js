@@ -17,7 +17,7 @@ export default {async fetch(req,env){
  if(!u.pathname.startsWith("/api/"))return json({error:"NOT_FOUND"},404,h);
  if(!await owner(req,env))return json({error:"UNAUTHORIZED"},401,h);
  const actor="owner";
- const known=["/api/channels","/api/status","/api/jobs","/api/ideas","/api/assets","/api/approvals","/api/claims","/api/quotas","/api/audit"].includes(u.pathname)||/^\\/api\\/jobs\\/[a-f0-9-]+$/i.test(u.pathname)||/^\\/api\\/assets\\/[a-f0-9-]+\\/rights-review$/i.test(u.pathname);
+ const known=["/api/channels","/api/status","/api/jobs","/api/ideas","/api/assets","/api/approvals","/api/claims","/api/quotas","/api/audit"].includes(u.pathname)||/^\/api\/jobs\/[a-f0-9-]+$/i.test(u.pathname)||/^\/api\/assets\/[a-f0-9-]+\/rights-review$/i.test(u.pathname);
  if(!known)return json({error:"NOT_FOUND"},404,h);
  if(["POST","PATCH"].includes(req.method)&&Number(req.headers.get("Content-Length")||0)>32768)return bad("BODY_TOO_LARGE",413);
  try{
