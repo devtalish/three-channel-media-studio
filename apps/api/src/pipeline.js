@@ -3,8 +3,10 @@ export const STAGES = Object.freeze(["research","script","fact_check","specialis
 export const REQUIRED_GATES = Object.freeze({islamic:["script","specialist","final_video","thumbnail_metadata","publication"],kids:["script","specialist","final_video","thumbnail_metadata","publication"],discovery:["script","final_video","thumbnail_metadata","publication"]});
 export function productionPlan(channel, localDate) {
   if (!CHANNELS.includes(channel)) throw new TypeError("Unsupported channel");
-  const parsed=new Date(localDate+"T00:00:00Z");
-  if (typeof localDate!=="string" || localDate.length!==10 || parsed.toISOString?.().slice(0,10)!==localDate) throw new TypeError("Invalid localDate");
+  const parts=typeof localDate==="string"?localDate.split("-"):[];
+  if (parts.length!==3 || parts[0].length!==4 || parts[1].length!==2 || parts[2].length!==2 || parts.some(x=>!Number.isInteger(Number(x)))) throw new TypeError("Invalid localDate");
+  const parsed=new Date(Date.UTC(Number(parts[0]),Number(parts[1])-1,Number(parts[2])));
+  if (parsed.toISOString().slice(0,10)!==localDate) throw new TypeError("Invalid localDate");
   return {channel,localDate,stages:STAGES.filter(s=>s!=="published"),initialState:"queued",privacy:"private",requiresHumanApproval:true,zeroSpendOnly:true};
 }
 export function assertTransition({from,to,channel,approvals=[],rightsCleared=false,globalPaused=true}) {
