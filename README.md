@@ -33,7 +33,7 @@ The repository now contains the product/architecture specification, three channe
 - [Delivery phases and acceptance criteria](docs/ROADMAP.md)
 - [Security and secrets](docs/SECURITY.md)
 - [Zero-cost operating model and quota policy](docs/BUDGET_AND_QUOTAS.md)
-- [Production workflow](docs/WORKFLOW.md)\n- [Agent roles and permission contracts](docs/AGENT_SYSTEM.md)\n- [API contract](docs/API_CONTRACT.md)\n- [Editorial and technical QC](docs/EDITORIAL_QC.md)\n- [Analytics specification](docs/ANALYTICS_SPEC.md)\n- [Deployment topology](docs/DEPLOYMENT.md)\n- [Privacy and retention](docs/PRIVACY_AND_RETENTION.md)
+- [Production workflow](docs/WORKFLOW.md)\n- [Agent roles and permission contracts](docs/AGENT_SYSTEM.md)\n- [Channel content playbooks and anti-repetition](docs/CHANNEL_CONTENT_PLAYBOOKS.md)\n- [Cloudflare deployment checklist](docs/DEPLOYMENT_CLOUDFLARE.md)\n- [API contract](docs/API_CONTRACT.md)\n- [Editorial and technical QC](docs/EDITORIAL_QC.md)\n- [Analytics specification](docs/ANALYTICS_SPEC.md)\n- [Deployment topology](docs/DEPLOYMENT.md)\n- [Privacy and retention](docs/PRIVACY_AND_RETENTION.md)
 - [Channel policies](channels/README.md)
 - [Operations runbook](docs/OPERATIONS.md)
 - [Owner setup checklist](docs/OWNER_SETUP.md)
