@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker from "../src/index.js";
+const env={APP_ENV:"test",GLOBAL_PAUSED:"true",ZERO_SPEND_ONLY:"true",ALLOWED_ORIGINS:"http://localhost:8788",OWNER_API_TOKEN:"test-secret"};
+const request=(path,options={})=>new Request("https://studio.test"+path,options);
+test("public health reports safe paused defaults",async()=>{const r=await worker.fetch(request("/api/health"),env);assert.equal(r.status,200);const b=await r.json();assert.equal(b.ok,true);assert.equal(b.productionPaused,true);assert.equal(b.zeroSpendOnly,true)});
+test("owner endpoints reject missing token",async()=>{const r=await worker.fetch(request("/api/channels"),env);assert.equal(r.status,401)});
+test("owner can inspect three channels without database",async()=>{const r=await worker.fetch(request("/api/channels",{headers:{Authorization:"Bearer test-secret"}}),env);assert.equal(r.status,200);const b=await r.json();assert.equal(b.channels.length,3)});
+test("job creation is blocked while paused",async()=>{const r=await worker.fetch(request("/api/jobs",{method:"POST",headers:{Authorization:"Bearer test-secret","Content-Type":"application/json"},body:JSON.stringify({channel:"kids",localDate:"2026-12-21",idempotencyKey:"test"})}),env);assert.equal(r.status,423)});
+test("unknown API route returns 404",async()=>{const r=await worker.fetch(request("/api/unknown",{headers:{Authorization:"Bearer test-secret"}}),env);assert.equal(r.status,404)});
