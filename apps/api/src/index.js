@@ -16,10 +16,10 @@ export default {async fetch(req,env){
  if(u.pathname==="/api/health"&&req.method==="GET")return json({ok:true,service:"three-channel-media-studio-api",environment:env.APP_ENV||"unknown",productionPaused:paused(env),zeroSpendOnly:env.ZERO_SPEND_ONLY!=="false",databaseConfigured:Boolean(env.DB),mediaStorageConfigured:Boolean(env.MEDIA),timestamp:new Date().toISOString()},200,h);
  if(!u.pathname.startsWith("/api/"))return json({error:"NOT_FOUND"},404,h);
  if(!await owner(req,env))return json({error:"UNAUTHORIZED"},401,h);
- if(!env.DB)return json({error:"DATABASE_NOT_CONFIGURED"},503,h);
  const actor="owner";
  try{
-  if(u.pathname==="/api/channels"&&req.method==="GET"){const r=await env.DB.prepare("SELECT id,slug,name,category,timezone,enabled,publishing_enabled FROM channels ORDER BY slug").all();return json({channels:r.results||[]},200,h)}
+  if(u.pathname==="/api/channels"&&req.method==="GET"){if(!env.DB)return json({channels:CHANNELS.map(c=>({...c,timezone:"Asia/Karachi",enabled:0,publishing_enabled:0})),database:"not_configured"},200,h);const r=await env.DB.prepare("SELECT id,slug,name,category,timezone,enabled,publishing_enabled FROM channels ORDER BY slug").all();return json({channels:r.results||[]},200,h)}
+  if(!env.DB)return json({error:"DATABASE_NOT_CONFIGURED"},503,h);
   if(u.pathname==="/api/status"&&req.method==="GET"){
    const [jobs,quotas,pending]=await Promise.all([env.DB.prepare("SELECT state,COUNT(*) count FROM production_jobs GROUP BY state").all(),env.DB.prepare("SELECT provider,state,daily_limit,daily_used,monthly_limit,monthly_used,monetary_limit FROM provider_quotas ORDER BY provider").all(),env.DB.prepare("SELECT COUNT(*) count FROM approvals WHERE decision='changes_requested'").first()]);
    return json({productionPaused:paused(env),zeroSpendOnly:env.ZERO_SPEND_ONLY!=="false",jobs:jobs.results||[],quotas:quotas.results||[],changesRequested:pending?.count||0},200,h)
