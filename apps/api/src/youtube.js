@@ -11,7 +11,7 @@ export function validateVideoMetadata(meta) {
 export async function beginResumableUpload({accessToken,metadata,contentType,contentLength,fetchImpl=fetch}) {
   if (typeof accessToken!=="string" || !accessToken) throw new Error("YOUTUBE_AUTH_REQUIRED");
   if (!Number.isSafeInteger(contentLength) || contentLength<1) throw new TypeError("INVALID_CONTENT_LENGTH");
-  if (typeof contentType!=="string" || !/^(video\\/mp4|video\\/webm)$/.test(contentType)) throw new TypeError("UNSUPPORTED_VIDEO_TYPE");
+  if (!["video/mp4","video/webm"].includes(contentType)) throw new TypeError("UNSUPPORTED_VIDEO_TYPE");
   const resource=validateVideoMetadata(metadata);
   const response=await fetchImpl(API+"/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",{method:"POST",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json; charset=UTF-8","X-Upload-Content-Type":contentType,"X-Upload-Content-Length":String(contentLength)},body:JSON.stringify(resource)});
   if (!response.ok) throw new Error("YOUTUBE_UPLOAD_SESSION_FAILED_"+response.status);
