@@ -44,15 +44,41 @@ export default {async fetch(req,env){
    const d=await body(req,8192),id=jobMatch[1],job=await env.DB.prepare("SELECT * FROM production_jobs WHERE id=?").bind(id).first();if(!job)return bad("JOB_NOT_FOUND",404);
    if(d.stage&&!STAGES.includes(d.stage))return bad("INVALID_STAGE");
    if(d.state&&!["queued","running","paused","failed","completed","needs_review"].includes(d.state))return bad("INVALID_STATE");
+   if(d.stage==="published"){const p=await env.DB.prepare("SELECT COUNT(*) count FROM approvals WHERE job_id=? AND gate='publication' AND decision='approved'").bind(id).first();if(!p?.count)return bad("PUBLICATION_APPROVAL_REQUIRED",409)}
    const state=d.state||job.state,stage=d.stage||job.stage;
    if(["completed"].includes(state)&&stage!=="published")return bad("CANNOT_COMPLETE_BEFORE_PUBLICATION");
    await env.DB.prepare("UPDATE production_jobs SET state=?,stage=?,error_code=?,error_message=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(state,stage,d.errorCode||null,d.errorMessage||null,id).run();
    await audit(env,actor,"job.updated","production_job",id,{state,stage});return json({id,state,stage},200,h)
   }
+  if(u.pathname==="/api/ideas"&&req.method==="GET"){
+   const channel=u.searchParams.get("channel"),q=channel?env.DB.prepare("SELECT i.*,c.slug channel FROM ideas i JOIN channels c ON c.id=i.channel_id WHERE c.slug=? ORDER BY i.created_at DESC LIMIT 100").bind(channel):env.DB.prepare("SELECT i.*,c.slug channel FROM ideas i JOIN channels c ON c.id=i.channel_id ORDER BY i.created_at DESC LIMIT 100"),r=await q.all();return json({ideas:r.results||[]},200,h)
+  }
+  if(u.pathname==="/api/ideas"&&req.method==="POST"){
+   const d=await body(req),c=CHANNELS.find(x=>x.slug===d.channel);if(!c||typeof d.title!=="string"||!d.title.trim()||d.title.length>240)return bad("INVALID_IDEA");
+   const id=uuid(),key=String(d.idempotencyKey||"").slice(0,128);try{await env.DB.prepare("INSERT INTO ideas(id,channel_id,title,thesis,idempotency_key) VALUES(?,?,?,?,?)").bind(id,c.id,d.title.trim(),String(d.thesis||"").slice(0,2000),key||null).run()}catch(e){if(/UNIQUE|constraint/i.test(String(e)))return bad("DUPLICATE_IDEA",409);throw e}
+   await audit(env,actor,"idea.created","idea",id,{channel:c.slug});return json({id,channel:c.slug,status:"proposed"},201,h)
+  }
+  if(u.pathname==="/api/assets"&&req.method==="POST"){
+   const d=await body(req),job=await env.DB.prepare("SELECT id,channel_id FROM production_jobs WHERE id=?").bind(d.jobId).first();if(!job)return bad("JOB_NOT_FOUND");
+   if(typeof d.kind!=="string"||!/^[a-z][a-z0-9_-]{1,40}$/i.test(d.kind)||typeof d.objectKey!=="string"||!d.objectKey.startsWith("jobs/"+job.id+"/")||d.objectKey.includes(".."))return bad("INVALID_ASSET_MANIFEST");
+   if(!Number.isSafeInteger(d.bytes)||d.bytes<1||d.bytes>500000000||typeof d.mimeType!=="string"||d.mimeType.length>120)return bad("INVALID_ASSET_METADATA");
+   const id=uuid(),rights=d.rights&&typeof d.rights==="object"?d.rights:{},commercial=rights.commercialUse===true?1:0,status=rights.licenseName&&rights.commercialUse===true?"approved":"unknown";
+   await env.DB.prepare("INSERT INTO artifacts(id,job_id,channel_id,kind,object_key,content_hash,mime_type,bytes,metadata_json) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,job.id,job.channel_id,d.kind,d.objectKey,String(d.sha256||"").slice(0,128),d.mimeType,d.bytes,JSON.stringify({uploaded:false,manifestOnly:true})).run();
+   await env.DB.prepare("INSERT INTO asset_rights(id,artifact_id,creator,provider,source_url,license_name,license_url,commercial_use,attribution_required,status) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(uuid(),id,String(rights.creator||"").slice(0,200),String(rights.provider||"").slice(0,120),String(rights.sourceUrl||"").slice(0,1000),String(rights.licenseName||"").slice(0,200),String(rights.licenseUrl||"").slice(0,1000),commercial,rights.attributionRequired===true?1:0,status).run();
+   await audit(env,actor,"asset.manifest_created","artifact",id,{jobId:job.id,rightsStatus:status});return json({id,jobId:job.id,rightsStatus:status,uploaded:false,note:"Manifest only; media upload is not implemented until private R2 is provisioned."},201,h)
+  }
   if(u.pathname==="/api/approvals"&&req.method==="POST"){
    const d=await body(req),job=await env.DB.prepare("SELECT * FROM production_jobs WHERE id=?").bind(d.jobId).first();
    if(!job)return bad("JOB_NOT_FOUND",404);if(!GATES.includes(d.gate)||!["approved","rejected","changes_requested"].includes(d.decision))return bad("INVALID_APPROVAL");
-   if(d.gate==="publication"&&d.decision==="approved"&&paused(env))return json({error:"PRODUCTION_PAUSED"},423,h);
+   if(d.gate==="publication"&&d.decision==="approved"){
+    if(paused(env))return json({error:"PRODUCTION_PAUSED"},423,h);
+    const required=job.channel_id==="ch_discovery"?["script","final_video","thumbnail_metadata"]:["script","specialist","final_video","thumbnail_metadata"];
+    const prior=await env.DB.prepare("SELECT gate,decision FROM approvals WHERE job_id=?").bind(job.id).all();
+    const approved=new Set((prior.results||[]).filter(x=>x.decision==="approved").map(x=>x.gate));
+    if(required.some(g=>!approved.has(g)))return json({error:"REQUIRED_APPROVALS_MISSING",required},409,h);
+    const rights=await env.DB.prepare("SELECT COUNT(*) count FROM asset_rights ar JOIN artifacts a ON a.id=ar.artifact_id WHERE a.job_id=? AND ar.status<>'approved'").bind(job.id).first();
+    if((rights?.count||0)>0)return json({error:"ASSET_RIGHTS_NOT_CLEARED"},409,h);
+   }
    const id=uuid();await env.DB.prepare("INSERT INTO approvals(id,job_id,artifact_id,gate,decision,reviewer,notes) VALUES(?,?,?,?,?,?,?)").bind(id,job.id,d.artifactId||null,d.gate,d.decision,actor,String(d.notes||"").slice(0,2000)).run();
    await audit(env,actor,"approval."+d.decision,"approval",id,{jobId:job.id,gate:d.gate});return json({id,jobId:job.id,gate:d.gate,decision:d.decision},201,h)
   }
