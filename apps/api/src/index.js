@@ -19,6 +19,7 @@ export default {async fetch(req,env){
  const actor="owner";
  try{
   if(u.pathname==="/api/channels"&&req.method==="GET"){if(!env.DB)return json({channels:CHANNELS.map(c=>({...c,timezone:"Asia/Karachi",enabled:0,publishing_enabled:0})),database:"not_configured"},200,h);const r=await env.DB.prepare("SELECT id,slug,name,category,timezone,enabled,publishing_enabled FROM channels ORDER BY slug").all();return json({channels:r.results||[]},200,h)}
+  if(u.pathname==="/api/jobs"&&req.method==="POST"&&paused(env))return json({error:"PRODUCTION_PAUSED",message:"Production is paused by default."},423,h);
   if(!env.DB)return json({error:"DATABASE_NOT_CONFIGURED"},503,h);
   if(u.pathname==="/api/status"&&req.method==="GET"){
    const [jobs,quotas,pending]=await Promise.all([env.DB.prepare("SELECT state,COUNT(*) count FROM production_jobs GROUP BY state").all(),env.DB.prepare("SELECT provider,state,daily_limit,daily_used,monthly_limit,monthly_used,monetary_limit FROM provider_quotas ORDER BY provider").all(),env.DB.prepare("SELECT COUNT(*) count FROM approvals WHERE decision='changes_requested'").first()]);
