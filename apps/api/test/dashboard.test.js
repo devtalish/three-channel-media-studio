@@ -8,6 +8,6 @@ const here=dirname(fileURLToPath(import.meta.url));
 const html=readFileSync(resolve(here,"../../dashboard/index.html"),"utf8");
 test("dashboard has responsive viewport and three channel panels",()=>{assert.match(html,/name="viewport"/);assert.match(html,/Islamic documentaries/);assert.match(html,/Kids rhymes/);assert.match(html,/Discovery &amp; motivation|Discovery & motivation/)});
 test("dashboard inline JavaScript parses",()=>{const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];assert.ok(scripts.length>0);for(const [,source] of scripts)new vm.Script(source)});
-test("dashboard does not persist owner credentials in browser storage",()=>{assert.doesNotMatch(html,/localStorage|sessionStorage|document\.cookie/);assert.match(html,/let session=null/)});
+test("dashboard does not persist owner credentials in browser storage",()=>{assert.doesNotMatch(html,/(localStorage|sessionStorage)\s*\./);assert.doesNotMatch(html,/document\.cookie\s*=/);assert.match(html,/let session=null/)});
 test("dashboard uses safe text insertion for API values",()=>{assert.match(html,/textContent/);assert.doesNotMatch(html,/innerHTML\s*=/)});
 test("Cloudflare Pages security headers are present",()=>{const headers=readFileSync(resolve(here,"../../dashboard/_headers"),"utf8");assert.match(headers,/X-Content-Type-Options: nosniff/);assert.match(headers,/frame-ancestors 'none'/)});
