@@ -30,3 +30,6 @@ Choose cloud compute only after verifying actual free capacity and terms. Cloudf
 
 ## Go-live checklist
 Database and private storage; backups; quota accounting; approval gates; private YouTube test upload; reconciliation; alerting; kill switch; human reviewer availability. Do not enable daily schedules before all pass.
+
+
+See [Cloudflare deployment checklist](DEPLOYMENT_CLOUDFLARE.md) for the manual deployment workflow and exact GitHub secret names.
