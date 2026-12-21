@@ -1,0 +1,30 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: API syntax and tests
+        working-directory: apps/api
+        run: npm run check
+      - name: Validate SQL schema and seeded channels
+        run: |
+          python - <<'PY'
+          import sqlite3
+          from pathlib import Path
+          db=sqlite3.connect(':memory:')
+          db.executescript(Path('database/schema.sql').read_text())
+          got=[r[0] for r in db.execute('SELECT slug FROM channels ORDER BY slug')]
+          assert got == ['discovery','islamic','kids'], got
+          print('Schema valid; all three channels seeded.')
+          PY
