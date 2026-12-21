@@ -1,71 +1,75 @@
-const CHANNELS = [
- {id:"ch_islamic",slug:"islamic",name:"Islamic Documentaries",category:"islamic"},
- {id:"ch_kids",slug:"kids",name:"Kids Rhymes",category:"kids"},
- {id:"ch_discovery",slug:"discovery",name:"Discovery & Motivation",category:"discovery"}
-];
+const CHANNELS=[{id:"ch_islamic",slug:"islamic",name:"Islamic Documentaries",category:"islamic"},{id:"ch_kids",slug:"kids",name:"Kids Rhymes",category:"kids"},{id:"ch_discovery",slug:"discovery",name:"Discovery & Motivation",category:"discovery"}];
+const STAGES=["research","script","fact_check","specialist_review","storyboard","assets","audio","render","quality_control","human_review","private_upload","publication_review","published"];
+const GATES=["script","specialist","final_video","thumbnail_metadata","publication"];
 const json=(data,status=200,headers={})=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...headers}});
 const paused=env=>env.GLOBAL_PAUSED!=="false";
-async function equalSecret(a,b){
- const enc=new TextEncoder();
- const [x,y]=await Promise.all([crypto.subtle.digest("SHA-256",enc.encode(a)),crypto.subtle.digest("SHA-256",enc.encode(b))]);
- const ax=new Uint8Array(x),by=new Uint8Array(y);let diff=0;
- for(let i=0;i<ax.length;i++)diff|=ax[i]^by[i];
- return diff===0;
-}
-function cors(request,env){
- const origin=request.headers.get("Origin")||"";
- const allowed=(env.ALLOWED_ORIGINS||"").split(",").map(x=>x.trim()).filter(Boolean);
- const h={Vary:"Origin"};
- if(origin&&allowed.includes(origin)){h["Access-Control-Allow-Origin"]=origin;h["Access-Control-Allow-Headers"]="Authorization, Content-Type, Idempotency-Key";h["Access-Control-Allow-Methods"]="GET, POST, OPTIONS";}
- return h;
-}
-async function isOwner(request,env){
- const token=env.OWNER_API_TOKEN,header=request.headers.get("Authorization")||"";
- const match=header.match(/^Bearer\s+(.+)$/i);
- return Boolean(token&&match&&await equalSecret(match[1],token));
-}
-async function readJson(request){
- const declared=Number(request.headers.get("Content-Length")||0);
- if(declared>32768)throw new Error("BODY_TOO_LARGE");
- const raw=await request.text();if(raw.length>32768)throw new Error("BODY_TOO_LARGE");
- try{return JSON.parse(raw)}catch{throw new Error("INVALID_JSON")}
-}
-export default {
- async fetch(request,env){
-  const url=new URL(request.url),headers=cors(request,env);
-  if(request.method==="OPTIONS")return new Response(null,{status:204,headers});
-  if(url.pathname==="/api/health"&&request.method==="GET")return json({ok:true,service:"three-channel-media-studio-api",environment:env.APP_ENV||"unknown",productionPaused:paused(env),zeroSpendOnly:env.ZERO_SPEND_ONLY!=="false",timestamp:new Date().toISOString()},200,headers);
-  if(!url.pathname.startsWith("/api/"))return json({error:"NOT_FOUND"},404,headers);
-  if(!await isOwner(request,env))return json({error:"UNAUTHORIZED"},401,headers);
-  try{
-   if(url.pathname==="/api/channels"&&request.method==="GET"){
-    if(env.DB){const r=await env.DB.prepare("SELECT id,slug,name,category,timezone,enabled,publishing_enabled FROM channels ORDER BY slug").all();return json({channels:r.results||[]},200,headers)}
-    return json({channels:CHANNELS.map(c=>({...c,enabled:0,publishing_enabled:0})),database:"not_configured"},200,headers);
-   }
-   if(url.pathname==="/api/status"&&request.method==="GET"){
-    if(!env.DB)return json({error:"DATABASE_NOT_CONFIGURED"},503,headers);
-    const [jobs,quotas]=await Promise.all([
-     env.DB.prepare("SELECT state,COUNT(*) AS count FROM production_jobs GROUP BY state").all(),
-     env.DB.prepare("SELECT provider,state,daily_limit,daily_used,monthly_limit,monthly_used,monetary_limit FROM provider_quotas ORDER BY provider").all()
-    ]);
-    return json({productionPaused:paused(env),zeroSpendOnly:env.ZERO_SPEND_ONLY!=="false",jobs:jobs.results||[],quotas:quotas.results||[]},200,headers);
-   }
-   if(url.pathname==="/api/jobs"&&request.method==="POST"){
-    if(paused(env))return json({error:"PRODUCTION_PAUSED",message:"Production is paused by default; complete setup and safety tests first."},423,headers);
-    if(!env.DB)return json({error:"DATABASE_NOT_CONFIGURED"},503,headers);
-    const data=await readJson(request),channel=CHANNELS.find(c=>c.slug===data.channel);
-    if(!channel||typeof data.localDate!=="string"||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(data.localDate))return json({error:"INVALID_JOB_INPUT"},400,headers);
-    const idem=request.headers.get("Idempotency-Key")||data.idempotencyKey;
-    if(!idem||idem.length>128)return json({error:"IDEMPOTENCY_KEY_REQUIRED"},400,headers);
-    const id=crypto.randomUUID();
-    try{await env.DB.prepare("INSERT INTO production_jobs(id,channel_id,local_date,slot,idempotency_key,payload_json) VALUES(?,?,?,?,?,?)").bind(id,channel.id,data.localDate,data.slot||"daily",idem,JSON.stringify({requestedBy:"owner"})).run()}
-    catch(error){if(/UNIQUE|constraint/i.test(String(error)))return json({error:"DUPLICATE_DAILY_SLOT"},409,headers);throw error}
-    return json({id,channel:channel.slug,state:"queued"},201,headers);
-   }
-   return json({error:"NOT_FOUND"},404,headers);
-  }catch(error){
-   const status=error.message==="BODY_TOO_LARGE"?413:error.message==="INVALID_JSON"?400:500;
-   return json({error:status===500?"INTERNAL_ERROR":error.message},status,headers);
+const uuid=()=>crypto.randomUUID();
+async function equalSecret(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length>512||b.length>512)return false;const e=new TextEncoder();const [x,y]=await Promise.all([crypto.subtle.digest("SHA-256",e.encode(a)),crypto.subtle.digest("SHA-256",e.encode(b))]);const A=new Uint8Array(x),B=new Uint8Array(y);let d=0;for(let i=0;i<A.length;i++)d|=A[i]^B[i];return d===0}
+function cors(req,env){const origin=req.headers.get("Origin")||"",allowed=(env.ALLOWED_ORIGINS||"").split(",").map(x=>x.trim()).filter(Boolean),h={Vary:"Origin"};if(origin&&allowed.includes(origin)){h["Access-Control-Allow-Origin"]=origin;h["Access-Control-Allow-Headers"]="Authorization, Content-Type, Idempotency-Key";h["Access-Control-Allow-Methods"]="GET, POST, PATCH, OPTIONS";h["Access-Control-Max-Age"]="600"}return h}
+async function owner(req,env){const m=(req.headers.get("Authorization")||"").match(/^Bearer\s+(.+)$/i);return Boolean(env.OWNER_API_TOKEN&&m&&await equalSecret(m[1],env.OWNER_API_TOKEN))}
+async function body(req,max=32768){const n=Number(req.headers.get("Content-Length")||0);if(n>max)throw new Error("BODY_TOO_LARGE");const s=await req.text();if(s.length>max)throw new Error("BODY_TOO_LARGE");try{const v=JSON.parse(s);if(!v||Array.isArray(v)||typeof v!=="object")throw 0;return v}catch{throw new Error("INVALID_JSON")}}
+const audit=async(env,actor,action,type,id,details={})=>env.DB.prepare("INSERT INTO audit_events(id,actor,action,entity_type,entity_id,details_json) VALUES(?,?,?,?,?,?)").bind(uuid(),actor,action,type,id||null,JSON.stringify(details)).run();
+const bad=(error,status=400)=>json({error},status);
+export default {async fetch(req,env){
+ const u=new URL(req.url),h=cors(req,env);
+ if(req.method==="OPTIONS")return new Response(null,{status:204,headers:h});
+ if(u.pathname==="/api/health"&&req.method==="GET")return json({ok:true,service:"three-channel-media-studio-api",environment:env.APP_ENV||"unknown",productionPaused:paused(env),zeroSpendOnly:env.ZERO_SPEND_ONLY!=="false",databaseConfigured:Boolean(env.DB),mediaStorageConfigured:Boolean(env.MEDIA),timestamp:new Date().toISOString()},200,h);
+ if(!u.pathname.startsWith("/api/"))return json({error:"NOT_FOUND"},404,h);
+ if(!await owner(req,env))return json({error:"UNAUTHORIZED"},401,h);
+ if(!env.DB)return json({error:"DATABASE_NOT_CONFIGURED"},503,h);
+ const actor="owner";
+ try{
+  if(u.pathname==="/api/channels"&&req.method==="GET"){const r=await env.DB.prepare("SELECT id,slug,name,category,timezone,enabled,publishing_enabled FROM channels ORDER BY slug").all();return json({channels:r.results||[]},200,h)}
+  if(u.pathname==="/api/status"&&req.method==="GET"){
+   const [jobs,quotas,pending]=await Promise.all([env.DB.prepare("SELECT state,COUNT(*) count FROM production_jobs GROUP BY state").all(),env.DB.prepare("SELECT provider,state,daily_limit,daily_used,monthly_limit,monthly_used,monetary_limit FROM provider_quotas ORDER BY provider").all(),env.DB.prepare("SELECT COUNT(*) count FROM approvals WHERE decision='changes_requested'").first()]);
+   return json({productionPaused:paused(env),zeroSpendOnly:env.ZERO_SPEND_ONLY!=="false",jobs:jobs.results||[],quotas:quotas.results||[],changesRequested:pending?.count||0},200,h)
   }
- }
-};
+  if(u.pathname==="/api/jobs"&&req.method==="GET"){
+   const limit=Math.min(Math.max(Number(u.searchParams.get("limit")||50),1),100),channel=u.searchParams.get("channel");
+   const q=channel?env.DB.prepare("SELECT j.*,c.slug channel FROM production_jobs j JOIN channels c ON c.id=j.channel_id WHERE c.slug=? ORDER BY j.created_at DESC LIMIT ?").bind(channel,limit):env.DB.prepare("SELECT j.*,c.slug channel FROM production_jobs j JOIN channels c ON c.id=j.channel_id ORDER BY j.created_at DESC LIMIT ?").bind(limit);
+   const r=await q.all();return json({jobs:r.results||[]},200,h)
+  }
+  if(u.pathname==="/api/jobs"&&req.method==="POST"){
+   if(paused(env))return json({error:"PRODUCTION_PAUSED",message:"Production is paused by default."},423,h);
+   const d=await body(req),c=CHANNELS.find(x=>x.slug===d.channel),date=d.localDate;
+   if(!c||typeof date!=="string"||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date)||Number.isNaN(Date.parse(date+"T00:00:00Z")))return bad("INVALID_JOB_INPUT");
+   const key=req.headers.get("Idempotency-Key")||d.idempotencyKey;if(typeof key!=="string"||key.length<8||key.length>128)return bad("IDEMPOTENCY_KEY_REQUIRED");
+   const id=uuid();try{await env.DB.prepare("INSERT INTO production_jobs(id,channel_id,local_date,slot,idempotency_key,payload_json) VALUES(?,?,?,?,?,?)").bind(id,c.id,date,d.slot||"daily",key,JSON.stringify({requestedBy:actor})).run()}catch(e){if(/UNIQUE|constraint/i.test(String(e)))return bad("DUPLICATE_DAILY_SLOT",409);throw e}
+   await audit(env,actor,"job.created","production_job",id,{channel:c.slug,localDate:date});return json({id,channel:c.slug,state:"queued"},201,h)
+  }
+  const jobMatch=u.pathname.match(/^\/api\/jobs\/([a-f0-9-]+)$/i);
+  if(jobMatch&&req.method==="GET"){const r=await env.DB.prepare("SELECT j.*,c.slug channel FROM production_jobs j JOIN channels c ON c.id=j.channel_id WHERE j.id=?").bind(jobMatch[1]).first();if(!r)return bad("JOB_NOT_FOUND",404);const [arts,claims,approvals]=await Promise.all([env.DB.prepare("SELECT * FROM artifacts WHERE job_id=? ORDER BY created_at").bind(r.id).all(),env.DB.prepare("SELECT * FROM claims WHERE job_id=?").bind(r.id).all(),env.DB.prepare("SELECT * FROM approvals WHERE job_id=? ORDER BY created_at").bind(r.id).all()]);return json({job:r,artifacts:arts.results||[],claims:claims.results||[],approvals:approvals.results||[]},200,h)}
+  if(jobMatch&&req.method==="PATCH"){
+   const d=await body(req,8192),id=jobMatch[1],job=await env.DB.prepare("SELECT * FROM production_jobs WHERE id=?").bind(id).first();if(!job)return bad("JOB_NOT_FOUND",404);
+   if(d.stage&&!STAGES.includes(d.stage))return bad("INVALID_STAGE");
+   if(d.state&&!["queued","running","paused","failed","completed","needs_review"].includes(d.state))return bad("INVALID_STATE");
+   const state=d.state||job.state,stage=d.stage||job.stage;
+   if(["completed"].includes(state)&&stage!=="published")return bad("CANNOT_COMPLETE_BEFORE_PUBLICATION");
+   await env.DB.prepare("UPDATE production_jobs SET state=?,stage=?,error_code=?,error_message=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(state,stage,d.errorCode||null,d.errorMessage||null,id).run();
+   await audit(env,actor,"job.updated","production_job",id,{state,stage});return json({id,state,stage},200,h)
+  }
+  if(u.pathname==="/api/approvals"&&req.method==="POST"){
+   const d=await body(req),job=await env.DB.prepare("SELECT * FROM production_jobs WHERE id=?").bind(d.jobId).first();
+   if(!job)return bad("JOB_NOT_FOUND",404);if(!GATES.includes(d.gate)||!["approved","rejected","changes_requested"].includes(d.decision))return bad("INVALID_APPROVAL");
+   if(d.gate==="publication"&&d.decision==="approved"&&paused(env))return json({error:"PRODUCTION_PAUSED"},423,h);
+   const id=uuid();await env.DB.prepare("INSERT INTO approvals(id,job_id,artifact_id,gate,decision,reviewer,notes) VALUES(?,?,?,?,?,?,?)").bind(id,job.id,d.artifactId||null,d.gate,d.decision,actor,String(d.notes||"").slice(0,2000)).run();
+   await audit(env,actor,"approval."+d.decision,"approval",id,{jobId:job.id,gate:d.gate});return json({id,jobId:job.id,gate:d.gate,decision:d.decision},201,h)
+  }
+  if(u.pathname==="/api/claims"&&req.method==="POST"){
+   const d=await body(req),job=await env.DB.prepare("SELECT id FROM production_jobs WHERE id=?").bind(d.jobId).first();if(!job)return bad("JOB_NOT_FOUND",404);
+   if(typeof d.claim!=="string"||!d.claim.trim()||d.claim.length>4000)return bad("INVALID_CLAIM");
+   const status=["supported","contradicted","uncertain","opinion","not_checked"].includes(d.status)?d.status:"not_checked",evidence=Array.isArray(d.evidence)?d.evidence.slice(0,20):[];
+   const id=uuid();await env.DB.prepare("INSERT INTO claims(id,job_id,claim_text,claim_type,status,evidence_json) VALUES(?,?,?,?,?,?)").bind(id,job.id,d.claim.trim(),d.type||"fact",status,JSON.stringify(evidence)).run();await audit(env,actor,"claim.recorded","claim",id,{jobId:job.id,status});return json({id,status},201,h)
+  }
+  if(u.pathname==="/api/quotas"&&req.method==="GET"){const r=await env.DB.prepare("SELECT * FROM provider_quotas ORDER BY provider").all();return json({quotas:r.results||[]},200,h)}
+  if(u.pathname==="/api/quotas"&&req.method==="POST"){
+   const d=await body(req);if(typeof d.provider!=="string"||!/^[a-z0-9_-]{2,64}$/i.test(d.provider))return bad("INVALID_PROVIDER");
+   const state=["disabled","free_tier_enabled","paid_enabled_by_owner","quota_paused","unhealthy"].includes(d.state)?d.state:"disabled";
+   if(env.ZERO_SPEND_ONLY!=="false"&&state==="paid_enabled_by_owner")return json({error:"PAID_PROVIDER_BLOCKED_IN_ZERO_SPEND_MODE"},423,h);
+   for(const k of ["dailyLimit","monthlyLimit","monetaryLimit"])if(d[k]!==undefined&&(!Number.isFinite(d[k])||d[k]<0))return bad("INVALID_QUOTA_LIMIT");
+   await env.DB.prepare("INSERT INTO provider_quotas(provider,state,daily_limit,monthly_limit,monetary_limit) VALUES(?,?,?,?,?) ON CONFLICT(provider) DO UPDATE SET state=excluded.state,daily_limit=excluded.daily_limit,monthly_limit=excluded.monthly_limit,monetary_limit=excluded.monetary_limit,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(d.provider,state,d.dailyLimit??0,d.monthlyLimit??0,d.monetaryLimit??0).run();await audit(env,actor,"quota.configured","provider",d.provider,{state});return json({provider:d.provider,state},200,h)
+  }
+  if(u.pathname==="/api/audit"&&req.method==="GET"){const limit=Math.min(Math.max(Number(u.searchParams.get("limit")||50),1),100),r=await env.DB.prepare("SELECT * FROM audit_events ORDER BY created_at DESC LIMIT ?").bind(limit).all();return json({events:r.results||[]},200,h)}
+  return json({error:"NOT_FOUND"},404,h)
+ }catch(e){const s=e.message==="BODY_TOO_LARGE"?413:e.message==="INVALID_JSON"?400:500;return json({error:s===500?"INTERNAL_ERROR":e.message},s,h)}
+}};

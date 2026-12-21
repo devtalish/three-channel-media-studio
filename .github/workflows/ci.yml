@@ -17,14 +17,14 @@ jobs:
       - name: API syntax and tests
         working-directory: apps/api
         run: npm run check
-      - name: Validate SQL schema and seeded channels
+      - name: Validate SQL schema and seed data
         run: |
           python - <<'PY'
           import sqlite3
           from pathlib import Path
           db=sqlite3.connect(':memory:')
           db.executescript(Path('database/schema.sql').read_text())
-          got=[r[0] for r in db.execute('SELECT slug FROM channels ORDER BY slug')]
-          assert got == ['discovery','islamic','kids'], got
-          print('Schema valid; all three channels seeded.')
+          assert [r[0] for r in db.execute('SELECT slug FROM channels ORDER BY slug')] == ['discovery','islamic','kids']
+          assert db.execute('PRAGMA foreign_key_check').fetchall() == []
+          print('Schema valid; channel seeds and foreign keys verified.')
           PY
