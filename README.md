@@ -11,7 +11,7 @@ The platform shares infrastructure and workflow orchestration while keeping chan
 
 ## Current status
 
-The repository is being initialized. The first implementation milestone establishes architecture, security boundaries, channel policies, database schema, API, dashboard shell, CI, and deployment configuration. External accounts and credentials are deliberately not embedded in source.
+The repository now contains the product/architecture specification, three channel policies, D1 schema, authenticated Worker API foundation, owner dashboard, CI tests, operational runbooks, editorial/rights gates and deployment guidance. The workflow engine, media storage upload, rendering, provider integrations, YouTube OAuth/publishing and analytics ingestion remain later implementation phases and require owner-side cloud/API setup.
 
 ## Product principles
 
@@ -33,7 +33,7 @@ The repository is being initialized. The first implementation milestone establis
 - [Delivery phases and acceptance criteria](docs/ROADMAP.md)
 - [Security and secrets](docs/SECURITY.md)
 - [Zero-cost operating model and quota policy](docs/BUDGET_AND_QUOTAS.md)
-- [Production workflow](docs/WORKFLOW.md)
+- [Production workflow](docs/WORKFLOW.md)\n- [API contract](docs/API_CONTRACT.md)\n- [Editorial and technical QC](docs/EDITORIAL_QC.md)\n- [Analytics specification](docs/ANALYTICS_SPEC.md)\n- [Deployment topology](docs/DEPLOYMENT.md)\n- [Privacy and retention](docs/PRIVACY_AND_RETENTION.md)
 - [Channel policies](channels/README.md)
 - [Operations runbook](docs/OPERATIONS.md)
 - [Owner setup checklist](docs/OWNER_SETUP.md)
