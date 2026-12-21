@@ -3,7 +3,8 @@ export const STAGES = Object.freeze(["research","script","fact_check","specialis
 export const REQUIRED_GATES = Object.freeze({islamic:["script","specialist","final_video","thumbnail_metadata","publication"],kids:["script","specialist","final_video","thumbnail_metadata","publication"],discovery:["script","final_video","thumbnail_metadata","publication"]});
 export function productionPlan(channel, localDate) {
   if (!CHANNELS.includes(channel)) throw new TypeError("Unsupported channel");
-  if (typeof localDate !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(localDate) || Number.isNaN(Date.parse(localDate+"T00:00:00Z"))) throw new TypeError("Invalid localDate");
+  const parsed=new Date(localDate+"T00:00:00Z");
+  if (typeof localDate!=="string" || localDate.length!==10 || parsed.toISOString?.().slice(0,10)!==localDate) throw new TypeError("Invalid localDate");
   return {channel,localDate,stages:STAGES.filter(s=>s!=="published"),initialState:"queued",privacy:"private",requiresHumanApproval:true,zeroSpendOnly:true};
 }
 export function assertTransition({from,to,channel,approvals=[],rightsCleared=false,globalPaused=true}) {
