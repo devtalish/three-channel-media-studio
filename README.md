@@ -11,7 +11,7 @@ The platform shares infrastructure and workflow orchestration while keeping chan
 
 ## Current status
 
-The repository now contains the product/architecture specification, three channel policies, D1 schema, authenticated Worker API foundation, owner dashboard, CI tests, operational runbooks, editorial/rights gates and deployment guidance. The workflow engine, media storage upload, rendering, provider integrations, YouTube OAuth/publishing and analytics ingestion remain later implementation phases and require owner-side cloud/API setup.
+The repository contains the product and architecture specifications, channel policies, D1 schema, authenticated Worker API, dashboard, CI, operational runbooks, editorial/rights gates, and deployment guidance. A new tested module batch adds sequential production-stage planning, strict stage-transition and quota guards, private R2 object-key/upload helpers, opt-in free-tier provider adapters, and a YouTube resumable-upload session helper with private-by-default metadata. These are foundations, not a running production pipeline: R2 is not provisioned or wired to routes, provider adapters are not connected to real services, OAuth/token storage and channel authorization are not implemented, rendering is not implemented, and analytics ingestion/scheduling are not implemented. Do not deploy or enable publishing until those integrations and security reviews are complete.
 
 ## Product principles
 
