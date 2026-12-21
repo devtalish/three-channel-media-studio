@@ -62,7 +62,7 @@ export default {async fetch(req,env){
    const d=await body(req),job=await env.DB.prepare("SELECT id,channel_id FROM production_jobs WHERE id=?").bind(d.jobId).first();if(!job)return bad("JOB_NOT_FOUND");
    if(typeof d.kind!=="string"||!/^[a-z][a-z0-9_-]{1,40}$/i.test(d.kind)||typeof d.objectKey!=="string"||!d.objectKey.startsWith("jobs/"+job.id+"/")||d.objectKey.includes(".."))return bad("INVALID_ASSET_MANIFEST");
    if(!Number.isSafeInteger(d.bytes)||d.bytes<1||d.bytes>500000000||typeof d.mimeType!=="string"||d.mimeType.length>120)return bad("INVALID_ASSET_METADATA");
-   const id=uuid(),rights=d.rights&&typeof d.rights==="object"?d.rights:{},commercial=rights.commercialUse===true?1:0,status=rights.licenseName&&rights.commercialUse===true?"approved":"unknown";
+   const id=uuid(),rights=d.rights&&typeof d.rights==="object"?d.rights:{},commercial=rights.commercialUse===true?1:0,status="unknown";
    await env.DB.prepare("INSERT INTO artifacts(id,job_id,channel_id,kind,object_key,content_hash,mime_type,bytes,metadata_json) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,job.id,job.channel_id,d.kind,d.objectKey,String(d.sha256||"").slice(0,128),d.mimeType,d.bytes,JSON.stringify({uploaded:false,manifestOnly:true})).run();
    await env.DB.prepare("INSERT INTO asset_rights(id,artifact_id,creator,provider,source_url,license_name,license_url,commercial_use,attribution_required,status) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(uuid(),id,String(rights.creator||"").slice(0,200),String(rights.provider||"").slice(0,120),String(rights.sourceUrl||"").slice(0,1000),String(rights.licenseName||"").slice(0,200),String(rights.licenseUrl||"").slice(0,1000),commercial,rights.attributionRequired===true?1:0,status).run();
    await audit(env,actor,"asset.manifest_created","artifact",id,{jobId:job.id,rightsStatus:status});return json({id,jobId:job.id,rightsStatus:status,uploaded:false,note:"Manifest only; media upload is not implemented until private R2 is provisioned."},201,h)
@@ -77,10 +77,22 @@ export default {async fetch(req,env){
     const approved=new Set((prior.results||[]).filter(x=>x.decision==="approved").map(x=>x.gate));
     if(required.some(g=>!approved.has(g)))return json({error:"REQUIRED_APPROVALS_MISSING",required},409,h);
     const rights=await env.DB.prepare("SELECT COUNT(*) count FROM asset_rights ar JOIN artifacts a ON a.id=ar.artifact_id WHERE a.job_id=? AND ar.status<>'approved'").bind(job.id).first();
-    if((rights?.count||0)>0)return json({error:"ASSET_RIGHTS_NOT_CLEARED"},409,h);
+    const assetCheck=await env.DB.prepare("SELECT COUNT(*) total,SUM(CASE WHEN ar.status='approved' THEN 1 ELSE 0 END) approved FROM artifacts a LEFT JOIN asset_rights ar ON ar.artifact_id=a.id WHERE a.job_id=?").bind(job.id).first();
+    if(!assetCheck?.total||(assetCheck.approved||0)!==assetCheck.total)return json({error:"ASSET_RIGHTS_NOT_CLEARED"},409,h);
    }
    const id=uuid();await env.DB.prepare("INSERT INTO approvals(id,job_id,artifact_id,gate,decision,reviewer,notes) VALUES(?,?,?,?,?,?,?)").bind(id,job.id,d.artifactId||null,d.gate,d.decision,actor,String(d.notes||"").slice(0,2000)).run();
    await audit(env,actor,"approval."+d.decision,"approval",id,{jobId:job.id,gate:d.gate});return json({id,jobId:job.id,gate:d.gate,decision:d.decision},201,h)
+  }
+  const rightsMatch=u.pathname.match(/^\/api\/assets\/([a-f0-9-]+)\/rights-review$/i);
+  if(rightsMatch&&req.method==="POST"){
+   const d=await body(req),decision=d.decision,artifact=await env.DB.prepare("SELECT id FROM artifacts WHERE id=?").bind(rightsMatch[1]).first();if(!artifact)return bad("ASSET_NOT_FOUND",404);
+   if(!["approved","rejected"].includes(decision)||typeof d.reviewer!=="string"||!d.reviewer.trim())return bad("INVALID_RIGHTS_REVIEW");
+   if(decision==="approved"){
+    const r=await env.DB.prepare("SELECT license_name,license_url,source_url,commercial_use,proof_object_key FROM asset_rights WHERE artifact_id=?").bind(artifact.id).first();
+    if(!r||!r.license_name||!r.commercial_use||!r.proof_object_key)return bad("RIGHTS_EVIDENCE_INCOMPLETE",409);
+   }
+   await env.DB.prepare("UPDATE asset_rights SET status=?,reviewed_by=?,reviewed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE artifact_id=?").bind(decision,d.reviewer.trim().slice(0,120),artifact.id).run();
+   await audit(env,actor,"asset.rights_reviewed","artifact",artifact.id,{decision,reviewer:d.reviewer.trim()});return json({artifactId:artifact.id,decision},200,h)
   }
   if(u.pathname==="/api/claims"&&req.method==="POST"){
    const d=await body(req),job=await env.DB.prepare("SELECT id FROM production_jobs WHERE id=?").bind(d.jobId).first();if(!job)return bad("JOB_NOT_FOUND",404);
