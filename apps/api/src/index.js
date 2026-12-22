@@ -1,6 +1,6 @@
 import {validateStorageMetadata} from "./storage.js";
 import {assertTransition} from "./pipeline.js";
-import {createAuthorizationUrl,exchangeAuthorizationCode,refreshAccessToken,fetchAuthorizedYouTubeChannel,encryptSecret,decryptSecret} from "./oauth.js";
+import {createAuthorizationUrl,exchangeAuthorizationCode,refreshAccessToken,fetchAuthorizedYouTubeChannel,encryptSecret,decryptSecret,revokeGoogleToken} from "./oauth.js";
 const CHANNELS=[{id:"ch_islamic",slug:"islamic",name:"Islamic Documentaries",category:"islamic"},{id:"ch_kids",slug:"kids",name:"Kids Rhymes",category:"kids"},{id:"ch_discovery",slug:"discovery",name:"Discovery & Motivation",category:"discovery"}];
 const STAGES=["research","script","fact_check","specialist_review","storyboard","assets","audio","render","quality_control","human_review","private_upload","publication_review","published"];
 const GATES=["script","specialist","final_video","thumbnail_metadata","publication"];
@@ -71,7 +71,7 @@ export default {async fetch(req,env){
   }
   if(u.pathname==="/api/youtube/disconnect"&&req.method==="POST"){
    const d=await body(req),channel=CHANNELS.find(x=>x.slug===d.channel);if(!channel)return bad("INVALID_CHANNEL");
-   await env.DB.prepare("DELETE FROM oauth_credentials WHERE channel_id=?").bind(channel.id).run();await audit(env,actor,"youtube.disconnected","channel",channel.id,{});return json({channel:d.channel,connected:false},200,h)
+   const saved=await env.DB.prepare("SELECT refresh_token_ciphertext FROM oauth_credentials WHERE channel_id=?").bind(channel.id).first();let revoked=false;if(saved?.refresh_token_ciphertext&&env.OAUTH_ENCRYPTION_KEY){try{revoked=await revokeGoogleToken(await decryptSecret(saved.refresh_token_ciphertext,env.OAUTH_ENCRYPTION_KEY))}catch{revoked=false}}await env.DB.prepare("DELETE FROM oauth_credentials WHERE channel_id=?").bind(channel.id).run();await audit(env,actor,"youtube.disconnected","channel",channel.id,{revoked});return json({channel:d.channel,connected:false,revocationRequested:revoked},200,h)
   }
   if(u.pathname==="/api/channels"&&req.method==="GET"){if(!env.DB)return json({channels:CHANNELS.map(c=>({...c,timezone:"Asia/Karachi",enabled:0,publishing_enabled:0})),database:"not_configured"},200,h);const r=await env.DB.prepare("SELECT id,slug,name,category,timezone,enabled,publishing_enabled FROM channels ORDER BY slug").all();return json({channels:r.results||[]},200,h)}
   if(u.pathname==="/api/jobs"&&req.method==="POST"&&paused(env))return json({error:"PRODUCTION_PAUSED",message:"Production is paused by default."},423,h);
