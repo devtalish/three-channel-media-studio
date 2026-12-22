@@ -42,7 +42,7 @@ Do not send secrets in chat or commit them.
 9. The OAuth flow requests upload, read-only channel identity and YouTube Analytics read-only scopes. Reconnect after adding the Analytics API if Google asks for renewed consent.
 10. Start with private uploads. The test-upload workflow cannot publish publicly.
 
-## 5. Private upload test (only after OAuth works)
+## 5. Manual reviewed editorial upload (only after OAuth works)\n1. Add a reviewed editorial package JSON to the repository. It must pass the selected channel's validator; Islamic claims need explicit source types/references, discovery factual claims need evidence, and kids packages need original-content declarations and age-appropriate scenes.\n2. Open Actions → **Manual editorial package to private YouTube upload**.\n3. Select the matching channel, enter the repository-relative JSON path (for example, `channels/discovery/my-reviewed-episode.json`) and set confirmation to `yes`.\n4. The workflow validates the package, renders a text-led MP4 on an ephemeral runner and uploads it as private. It does not publish publicly or create AI narration/imagery.\n5. Verify the video in the selected YouTube Studio account and review it before any public release.\n\n## 6. Private synthetic upload test (only after OAuth works)
 1. Add `STUDIO_API_URL` and `STUDIO_OWNER_API_TOKEN` GitHub repository secrets.
 2. Open Actions → Private YouTube test upload.
 3. Choose one channel and set confirmation to `yes`.
