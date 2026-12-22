@@ -1,6 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {spawn} from "node:child_process";
+import {createReadStream} from "node:fs";
+import {createHash} from "node:crypto";
 import {validateManifest,safeFileStem} from "./manifest.js";
 
 function run(command,args) {
@@ -49,7 +51,8 @@ export async function renderVideo(input,{workspace=process.cwd(),outputDir=path.
     await run(ffmpeg,args);
     const qc=await probe(output,ffprobe);
     if(Math.abs(qc.duration-manifest.duration)>0.35)throw new Error("QC_DURATION_MISMATCH");
+    if(qc.bytes>1500*1024*1024)throw new Error("QC_OUTPUT_SIZE_LIMIT");
     return {output,channel:manifest.channel,duration:qc.duration,bytes:qc.bytes,sha256:await hashFile(output),qc};
   }finally{await fs.rm(work,{recursive:true,force:true})}
 }
-async function hashFile(file){const {createHash}=await import("node:crypto");const h=createHash("sha256");h.update(await fs.readFile(file));return h.digest("hex")}
+async function hashFile(file){const hash=createHash("sha256");for await(const chunk of createReadStream(file))hash.update(chunk);return hash.digest("hex")}
