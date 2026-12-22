@@ -1,0 +1,9 @@
+{
+  "channel": "kids",
+  "title": "Little Steps Nursery Rhyme Production Test",
+  "scenes": [
+    {"heading": "Little steps, one by one", "caption": "Clap your hands and have some fun!", "duration": 3, "background": "#233c72"},
+    {"heading": "Wave hello to the day", "caption": "Smile and sing along today!", "duration": 3, "background": "#8c4771"},
+    {"heading": "Learning as we play", "caption": "Kind and gentle words we say.", "duration": 3, "background": "#28776f"}
+  ]
+}
