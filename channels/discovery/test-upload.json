@@ -1,0 +1,9 @@
+{
+  "channel": "discovery",
+  "title": "Small Steps, Real Progress Production Test",
+  "scenes": [
+    {"heading": "Start with one small step", "caption": "Progress begins when you take action.", "duration": 3, "background": "#17253b"},
+    {"heading": "Consistency builds momentum", "caption": "Small efforts can compound over time.", "duration": 3, "background": "#334e68"},
+    {"heading": "Keep moving forward", "caption": "Review, learn and improve.", "duration": 3, "background": "#4d3f69"}
+  ]
+}
