@@ -2,37 +2,47 @@
 
 Do not send secrets in chat or commit them.
 
-## GitHub
-1. Keep the repository public if using the documented free standard runner model. GitHub's public-repository runner terms and hardware limits can change; recheck before enabling automation.
-2. Enable Actions and review workflow permissions.
-3. Keep private assets, credentials, scripts with sensitive information and personal data outside Git.
-4. Production workflows must run only from trusted main-branch code. Never expose secrets to untrusted pull requests.
+## 1. GitHub
+1. Keep the repository public while using standard public-repository runners.
+2. Enable GitHub Actions and allow the repository's workflows.
+3. In Settings → Secrets and variables → Actions, later add secrets:
+   - `CLOUDFLARE_API_TOKEN`
+   - `CLOUDFLARE_ACCOUNT_ID`
+   - `STUDIO_API_URL` — deployed Worker base URL, no trailing slash.
+   - `STUDIO_OWNER_API_TOKEN` — same high-entropy owner token configured as the Worker secret.
+4. Add repository variable `CF_PAGES_PROJECT_NAME` with the Pages project name.
+5. Never expose secrets to fork pull requests or untrusted branches.
 
-## Cloudflare
-1. Create a D1 database; apply `database/schema.sql` after Wrangler config is completed.
-2. Create a Pages project for the dashboard.
-3. Create a narrowly scoped Cloudflare API token for Worker, D1 and Pages deployment.
-4. Set Worker secret `OWNER_API_TOKEN` using a high-entropy random value.
-5. Configure exact HTTPS CORS origin and keep `GLOBAL_PAUSED=true`, `ZERO_SPEND_ONLY=true`.
-6. Deploy only after reviewing the database ID, secrets and configuration.
-7. No R2 bucket, payment method or Cloudflare object-storage setup is required.
+## 2. Cloudflare control plane
+1. Create D1 database `three-channel-media-studio`; copy its UUID into `apps/api/wrangler.toml`.
+2. Create Pages project `three-channel-media-studio-dashboard`.
+3. Create a narrowly scoped API token for Worker, D1 and Pages deployment.
+4. Deploy only after the database ID and exact Pages origin are set.
+5. Set Worker secret `OWNER_API_TOKEN` to a high-entropy random value. Store the same value in GitHub as `STUDIO_OWNER_API_TOKEN`.
+6. Set Worker variable `DASHBOARD_ORIGIN` to the exact HTTPS Pages URL and `ALLOWED_ORIGINS` to that same origin.
+7. No R2 bucket, payment method or object-storage setup is required.
 
-## YouTube / Google Cloud (later phase)
-1. Create Google Cloud project; enable YouTube Data API v3 and YouTube Analytics API as required.
-2. Configure OAuth consent screen, redirect URI and OAuth client after the application callback is implemented.
-3. Connect each channel separately; verify returned channel identity before token storage.
-4. Begin with private uploads and minimum OAuth scopes. Public publishing remains human-approved.
-5. Check current quota allocation and official API policies.
-6. Store client secret and refresh tokens only in protected runtime secrets/encrypted storage. Never commit or paste them into chat.
-7. Review Made for Kids requirements and platform terms.
+## 3. Google Cloud / YouTube OAuth (after Worker deployment)
+1. Create a Google Cloud project and enable YouTube Data API v3.
+2. Configure the OAuth consent screen. Add your Google account as a test user if the app is in testing mode.
+3. Create an OAuth Client ID of type Web application.
+4. Under Authorized JavaScript origins, add the exact HTTPS Pages dashboard origin.
+5. Under Authorized redirect URIs, add the exact Worker URL followed by `/oauth/youtube/callback`. This must match `GOOGLE_REDIRECT_URI` exactly.
+6. In Cloudflare Worker variables, set `GOOGLE_CLIENT_ID`, `GOOGLE_REDIRECT_URI`, and `DASHBOARD_ORIGIN`.
+7. Set Worker secrets `GOOGLE_CLIENT_SECRET` and `OAUTH_ENCRYPTION_KEY`. The encryption key must be a long random value (at least 32 characters); never commit it or paste it into chat.
+8. Connect each YouTube channel separately from the dashboard. Carefully verify the displayed YouTube channel title and ID; disconnect immediately if it is not the intended channel.
+9. The first integration requests upload and read-only channel identity scopes. Analytics authorization can be added separately later.
+10. Start with private uploads. The test-upload workflow cannot publish publicly.
 
-## AI, voice, image, music
-Review current free-tier terms, rate limits, commercial-use/output rights and billing settings before connecting. Disable paid fallback and auto top-ups. Add credentials only as runtime secrets and set conservative quotas from provider dashboards.
+## 4. Private upload test (only after OAuth works)
+1. Add `STUDIO_API_URL` and `STUDIO_OWNER_API_TOKEN` GitHub repository secrets.
+2. Open Actions → Private YouTube test upload.
+3. Choose one channel and set confirmation to `yes`.
+4. It renders a short synthetic test video and uploads it as **private** to the connected channel.
+5. Verify the video appears in the intended YouTube Studio account, then delete it if you do not want to retain it.
 
-## Rendering and storage
-Media is generated on a temporary GitHub-hosted runner workspace and uploaded directly to YouTube as private. No R2, Supabase Storage, Git LFS or Actions artifact is needed. The repository is public; the standard ubuntu-latest runner has finite disk/RAM/CPU and no GPU. A synthetic render smoke test is provided under GitHub Actions. Google Drive archiving is optional future work and is not needed to run the pipeline.
+## 5. AI, voice, image and music services
+Review current free-tier terms, rate limits, commercial-use/output rights and billing settings before connecting. Disable paid fallback and auto top-ups. No provider is assumed to offer unlimited free generation.
 
-## Go-live checklist
+## 6. Go-live checklist
 D1 and Worker secrets; backups; quota accounting; approval gates; private YouTube test upload; reconciliation; alerting; kill switch; human reviewer availability. Do not enable daily schedules before all pass.
-
-See [Cloudflare deployment checklist](DEPLOYMENT_CLOUDFLARE.md) for the manual deployment workflow and exact GitHub secret names.
