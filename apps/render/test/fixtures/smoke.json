@@ -1,0 +1,9 @@
+{
+  "channel": "discovery",
+  "title": "Render Smoke Test",
+  "scenes": [
+    {"heading": "Discover the world", "caption": "A short synthetic scene for pipeline validation.", "duration": 3, "background": "#17253b"},
+    {"heading": "Build something meaningful", "caption": "Check video, audio, duration and file integrity.", "duration": 3, "background": "#334e68"}
+  ],
+  "voiceoverPath": null
+}
