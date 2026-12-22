@@ -7,7 +7,7 @@
 - FFmpeg CPU renderer for text-led channel-coloured 720p scenes, basic line wrapping, subtle motion, audio track, FFprobe checks, SHA-256 and cleanup.
 - Editorial package validation for source evidence, Islamic source metadata, kids originality/safety and content fingerprints.
 - Google OAuth start/callback, one-time state, YouTube channel identity lookup, AES-GCM token encryption and refresh.
-- Bounded resumable YouTube uploader and manual private test-upload workflow.
+- Bounded resumable YouTube uploader, manual private test-upload workflow and guarded editorial-package-to-private-upload workflow.
 - Dashboard overview and per-channel YouTube connection controls.
 - CI with Node tests, SQLite schema checks, workflow/TOML validation and actual FFmpeg integration render.
 
