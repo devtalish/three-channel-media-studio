@@ -11,7 +11,7 @@ The platform shares infrastructure and workflow orchestration while keeping chan
 
 ## Current status
 
-The repository contains the product and architecture specifications, channel policies, D1 schema, authenticated Worker API, dashboard, CI, operational runbooks, editorial/rights gates, and deployment guidance. A new tested module batch adds sequential production-stage planning, strict stage-transition and quota guards, private R2 object-key/upload helpers, opt-in free-tier provider adapters, and a YouTube resumable-upload session helper with private-by-default metadata. These are foundations, not a running production pipeline: R2 is not provisioned or wired to routes, provider adapters are not connected to real services, OAuth/token storage and channel authorization are not implemented, rendering is not implemented, and analytics ingestion/scheduling are not implemented. Do not deploy or enable publishing until those integrations and security reviews are complete.
+The repository contains the product and architecture specifications, channel policies, D1 schema, authenticated Worker API, dashboard, CI, operational runbooks, editorial/rights gates, and deployment guidance. A new tested module batch adds sequential production-stage planning, strict stage-transition and quota guards, private ephemeral-media lifecycle metadata helpers, opt-in free-tier provider adapters, and a YouTube resumable-upload session helper with private-by-default metadata. These are foundations, not a running production pipeline: provider adapters are not connected to real services, OAuth/token storage and channel authorization are not implemented, rendering is not implemented, and analytics ingestion/scheduling are not implemented. Do not deploy or enable publishing until those integrations and security reviews are complete.
 
 ## Product principles
 
@@ -40,9 +40,11 @@ The repository contains the product and architecture specifications, channel pol
 
 ## Planned stack
 
+- Media lifecycle: ephemeral GitHub-hosted runner workspace → direct private YouTube resumable upload. D1 stores metadata only; no R2/Supabase bucket or Actions artifact is required.
+
 - Cloudflare Workers: API and orchestration endpoints.
 - Cloudflare D1: relational metadata and workflow state.
-- Cloudflare R2: media and artifact storage, subject to current free-tier limits.
+- Cloudflare persistent media bucket: media and artifact storage, subject to current free-tier limits.
 - Cloudflare Queues / Workflows: asynchronous execution where current account limits and availability permit.
 - GitHub Actions: CI, scheduled coordination, and bounded CPU jobs—not assumed to be an unlimited video-rendering service.
 - FFmpeg / Remotion: open-source rendering components executed only on suitable bounded compute.
