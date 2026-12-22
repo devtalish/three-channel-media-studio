@@ -22,3 +22,7 @@ Set Worker variable `GLOBAL_PAUSED=true` and redeploy. Disable scheduled workflo
 
 ## Daily review
 Queue age, paused/failed jobs, provider quotas, storage, failed QC, pending approvals, scheduled/published status, upload errors, and previous-day analytics.
+
+
+## Ephemeral media recovery
+Runner workspaces are temporary. If rendering or upload fails, do not look for a persistent MP4 in Cloudflare. Retry from the durable D1 job/manifest state and regenerate temporary assets. Reconcile YouTube before retrying an uncertain upload to prevent duplicates.
