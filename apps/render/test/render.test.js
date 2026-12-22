@@ -21,3 +21,21 @@ test("renders a real H.264/AAC MP4 and cleans temporary scene files",async()=>{
     assert.equal((await fs.readdir(workspace)).filter(x=>x.startsWith(".render-job-")).length,0);
   }finally{await fs.rm(workspace,{recursive:true,force:true})}
 });
+
+import {uploadVideoResumable} from "../src/youtube-upload.js";
+
+test("uploads a local video directly to YouTube in bounded resumable chunks",async()=>{
+  const workspace=await fs.mkdtemp(path.join(os.tmpdir(),"media-studio-upload-")),file=path.join(workspace,"sample.mp4"),calls=[];
+  try{
+    await fs.writeFile(file,Buffer.alloc(300000,7));
+    const fetchImpl=async(url,options={})=>{
+      calls.push({method:options.method,range:options.headers?.["Content-Range"]||null});
+      if(options.method==="POST")return {ok:true,headers:new Headers({Location:"https://www.googleapis.com/upload/youtube/v3/videos?upload_id=mock"})};
+      if(options.headers["Content-Range"].startsWith("bytes 0-"))return {status:308,ok:false};
+      return {status:201,ok:true,json:async()=>({id:"abcdefghijk"})};
+    };
+    const result=await uploadVideoResumable({accessToken:"test-token",filePath:file,metadata:{title:"Test upload",madeForKids:false},chunkSize:256*1024,fetchImpl});
+    assert.equal(result.videoId,"abcdefghijk");assert.equal(result.bytesUploaded,300000);assert.equal(result.privacyStatus,"private");
+    assert.equal(calls.length,3);assert.equal(calls[1].range,"bytes 0-262143/300000");assert.equal(calls[2].range,"bytes 262144-299999/300000");
+  }finally{await fs.rm(workspace,{recursive:true,force:true})}
+});
