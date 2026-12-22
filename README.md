@@ -16,7 +16,6 @@ No R2, Supabase Storage, Git LFS, public media bucket or GitHub Actions artifact
 - Evidence-first research dossier validation and persistence for discovery facts, Islamic reference metadata and kids originality plans (validation only; not automated fact-checking).
 - Editorial-package-to-renderer CLI bridge that runs channel safety validators before FFmpeg rendering.
 - Per-video YouTube Analytics adapter and D1 snapshots for views, watch minutes, average view duration and subscriber gains/losses.
-- Idempotent private-upload reconciliation into D1 with a publication-review hold.
 - CI and manual render smoke workflows.
 
 ## Not yet production-complete
