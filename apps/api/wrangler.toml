@@ -13,8 +13,3 @@ ALLOWED_ORIGINS = "http://localhost:8788"
 binding = "DB"
 database_name = "three-channel-media-studio"
 database_id = "REPLACE_AFTER_CREATING_D1"
-
-# Add an R2 binding only after creating a private bucket and confirming current account limits.
-# [[r2_buckets]]
-# binding = "MEDIA"
-# bucket_name = "three-channel-media-studio-media"
