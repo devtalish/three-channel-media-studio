@@ -1,29 +1,25 @@
 # Architecture
 
 ```text
-Operator browser -> Cloudflare Pages dashboard -> Cloudflare Worker API -> D1 metadata/workflow state
-GitHub Actions (public standard runner) -> research/script/assets -> FFmpeg render in ephemeral workspace -> YouTube resumable upload (private)
-Optional later: Google Drive OAuth archive chosen by owner; never required for production
+Operator browser -> Cloudflare Pages dashboard -> Cloudflare Worker API -> D1 metadata/workflow/OAuth state
+Google OAuth -> Worker callback -> AES-GCM encrypted access/refresh tokens in D1
+GitHub Actions runner -> channel manifest -> FFmpeg scenes -> FFprobe QC -> direct resumable private YouTube upload
 ```
 
-## Core design: no permanent media bucket
-- D1 stores ideas, jobs, stage transitions, artifact metadata, hashes, rights evidence references, approvals, quotas, publication IDs and analytics. It does not store video binaries.
-- Every production run receives a fresh GitHub-hosted Ubuntu runner. Temporary assets, audio, captions, thumbnails and MP4 renders live only in that runner's workspace.
-- The render job uploads the finished MP4 directly to YouTube through the resumable upload API with `privacyStatus=private`. It records the YouTube video ID and checksum in D1, then deletes its temporary workspace when the runner is destroyed.
-- If a run fails before upload completes, it retries from the last durable stage metadata and regenerates temporary files. Temporary files do not survive between runners.
-- No R2, Supabase Storage, Git LFS, Actions artifacts, or public file bucket is required.
-- Google Drive may be added later as an optional owner-controlled archive. Its quota is finite; archive failure must never block private YouTube upload or trigger a paid upgrade.
+## Media storage
+No permanent media bucket. D1 stores jobs, ideas, claims, artifact metadata, rights evidence, approvals, OAuth state/credentials, YouTube IDs and analytics. It never stores video binaries. Temporary assets and MP4 files live only on the GitHub Actions runner. The final MP4 is uploaded directly to YouTube with private visibility. Runner workspace is removed after the job.
 
-## Responsibility boundaries
-- Worker is the control plane: auth, state transitions, approval, quota checks, scheduling requests, health. Never render long videos or proxy large media in request handlers.
-- GitHub Actions is the bounded execution plane. The repository is currently public, so standard GitHub-hosted runners are documented as free and unlimited for public repositories. Runner capacity is finite per job (4 CPUs, 16 GB RAM and 14 GB SSD for ubuntu-latest); no GPU is assumed. Use only trusted default-branch schedules/manual dispatch, minimal token permissions, and never run secret-bearing workflows on untrusted pull requests.
-- D1 stores metadata and state only; use migrations for schema changes.
-- FFmpeg handles deterministic CPU rendering. The first renderer should use original SVG/vector scenes, motion, captions, narration and music assembled from rights-cleared assets. Heavy generative inference is not assumed to be free.
-- YouTube OAuth credentials are isolated per channel and stored only in GitHub Actions secrets until a dedicated encrypted token vault is implemented.
-- Dashboard is an operator console; API/database own truth.
+## Control plane
+Cloudflare Worker handles authenticated owner API calls, D1 state, OAuth callback, token encryption/refresh, quotas and approval checks. It does not render or proxy large files. D1 is metadata-only.
 
-## Security boundaries
-Browser is untrusted. Never ship API secrets in dashboard code. Public GitHub source contains no secrets, private media, personal data, or unlicensed assets. Secret-bearing workflows run only from trusted main-branch code. Verify channel identity during OAuth. Least-privilege scopes. Redact logs.
+## Execution plane
+GitHub Actions runs bounded CPU jobs on trusted main-branch code. The render module uses FFmpeg to create 1280×720 H.264 scenes, concatenate them, add audio, run FFprobe QC and compute SHA-256. The current template is text-led and intentionally not described as cinematic AI video generation. Rich image/video/voice providers remain separate adapters requiring verified terms and quotas. No GPU is assumed.
+
+## YouTube
+OAuth is per internal channel. State is random, hashed and expires after 10 minutes. Access and refresh tokens are AES-GCM encrypted using a Worker secret. The runner requests a short-lived access token through the authenticated Worker endpoint; refresh tokens never leave the Worker. Resumable uploads send bounded chunks and use private visibility by default. Verify displayed channel identity before using it.
+
+## Security
+Public source repository: no private media, channel credentials, personal data or secrets. Secret-bearing workflows only on trusted main branch. Least-privilege scopes. CORS allowlist exact HTTPS dashboard origin. Human approval before public publication. Kids and Islamic content require specialist review.
 
 ## Reliability
-Unique channel/date/slot constraint prevents duplicate daily jobs. Idempotency keys protect retries and uploads. Retry transient errors only; invalid credentials, policy failures and quota exhaustion require owner action. Reconcile YouTube state before retrying uncertain uploads. Store UTC timestamps and explicit channel timezone.
+Unique daily slot and idempotency constraints prevent duplicate jobs. Retries are bounded. Runner files are ephemeral; failed media must be regenerated from durable metadata. Reconcile YouTube before retrying uncertain uploads. Global pause and zero-spend flags default on.
