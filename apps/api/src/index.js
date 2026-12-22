@@ -1,5 +1,6 @@
 import {validateStorageMetadata} from "./storage.js";
 import {validateResearchDossier,scoreResearchDossier} from "./research.js";
+import {validatePrivatePublication} from "./publications.js";
 import {assertTransition} from "./pipeline.js";
 import {createAuthorizationUrl,exchangeAuthorizationCode,refreshAccessToken,fetchAuthorizedYouTubeChannel,encryptSecret,decryptSecret,revokeGoogleToken} from "./oauth.js";
 const CHANNELS=[{id:"ch_islamic",slug:"islamic",name:"Islamic Documentaries",category:"islamic"},{id:"ch_kids",slug:"kids",name:"Kids Rhymes",category:"kids"},{id:"ch_discovery",slug:"discovery",name:"Discovery & Motivation",category:"discovery"}];
@@ -44,7 +45,7 @@ export default {async fetch(req,env){
  if(!u.pathname.startsWith("/api/"))return json({error:"NOT_FOUND"},404,h);
  if(!await owner(req,env))return json({error:"UNAUTHORIZED"},401,h);
  const actor="owner";
- const known=["/api/channels","/api/status","/api/jobs","/api/ideas","/api/assets","/api/approvals","/api/claims","/api/research/validate","/api/quotas","/api/audit","/api/youtube/oauth/start","/api/youtube/connections","/api/youtube/access-token","/api/youtube/disconnect"].includes(u.pathname)||/^\/api\/jobs\/[a-f0-9-]+$/i.test(u.pathname)||/^\/api\/assets\/[a-f0-9-]+\/rights-review$/i.test(u.pathname);
+ const known=["/api/channels","/api/status","/api/jobs","/api/ideas","/api/assets","/api/approvals","/api/claims","/api/research/validate","/api/publications/reconcile","/api/quotas","/api/audit","/api/youtube/oauth/start","/api/youtube/connections","/api/youtube/access-token","/api/youtube/disconnect"].includes(u.pathname)||/^\/api\/jobs\/[a-f0-9-]+$/i.test(u.pathname)||/^\/api\/assets\/[a-f0-9-]+\/rights-review$/i.test(u.pathname);
  if(!known)return json({error:"NOT_FOUND"},404,h);
  if(["POST","PATCH"].includes(req.method)&&Number(req.headers.get("Content-Length")||0)>32768)return bad("BODY_TOO_LARGE",413);
  try{
@@ -82,6 +83,23 @@ export default {async fetch(req,env){
    catch(error){return bad(error.message||"INVALID_RESEARCH_DOSSIER",422,h)}
   }
  if(!env.DB)return json({error:"DATABASE_NOT_CONFIGURED"},503,h);
+  if(u.pathname==="/api/publications/reconcile"&&req.method==="POST"){
+   let publication;try{publication=validatePrivatePublication(await body(req))}catch(error){return bad(error.message||"INVALID_PUBLICATION",422,h)}
+   const job=await env.DB.prepare("SELECT j.id,j.stage,j.channel_id,c.slug channel FROM production_jobs j JOIN channels c ON c.id=j.channel_id WHERE j.id=?").bind(publication.jobId).first();
+   if(!job)return bad("JOB_NOT_FOUND",404);
+   if(job.channel!==publication.channel)return bad("PUBLICATION_CHANNEL_MISMATCH",409);
+   if(!["private_upload","publication_review"].includes(job.stage))return bad("JOB_NOT_READY_FOR_PRIVATE_RECONCILIATION",409);
+   const existing=await env.DB.prepare("SELECT id,youtube_video_id FROM publications WHERE job_id=? OR youtube_video_id=?").bind(job.id,publication.videoId).first();
+   if(existing){
+    if(existing.id&&existing.youtube_video_id===publication.videoId)return json({reconciled:true,idempotent:true,publicationId:existing.id,videoId:publication.videoId,privacyStatus:"private"},200,h);
+    return bad("PUBLICATION_CONFLICT_REQUIRES_MANUAL_REVIEW",409);
+   }
+   const id=uuid();
+   await env.DB.prepare("INSERT INTO publications(id,job_id,channel_id,youtube_video_id,privacy_status,made_for_kids,title,description,status,snapshot_json) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id,job.id,job.channel_id,publication.videoId,"private",publication.madeForKids?1:0,publication.title,publication.description,"uploaded_private",JSON.stringify({reconciledAt:new Date().toISOString()})).run();
+   await env.DB.prepare("UPDATE production_jobs SET stage='publication_review',state='needs_review',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(job.id).run();
+   await audit(env,actor,"youtube.private_upload_reconciled","publication",id,{jobId:job.id,channel:job.channel,videoId:publication.videoId});
+   return json({reconciled:true,idempotent:false,publicationId:id,videoId:publication.videoId,privacyStatus:"private",requiresHumanReview:true},201,h)
+  }
   if(u.pathname==="/api/status"&&req.method==="GET"){
    const [jobs,quotas,pending]=await Promise.all([env.DB.prepare("SELECT state,COUNT(*) count FROM production_jobs GROUP BY state").all(),env.DB.prepare("SELECT provider,state,daily_limit,daily_used,monthly_limit,monthly_used,monetary_limit FROM provider_quotas ORDER BY provider").all(),env.DB.prepare("SELECT COUNT(*) count FROM approvals WHERE decision='changes_requested'").first()]);
    return json({productionPaused:paused(env),zeroSpendOnly:env.ZERO_SPEND_ONLY!=="false",jobs:jobs.results||[],quotas:quotas.results||[],changesRequested:pending?.count||0},200,h)
