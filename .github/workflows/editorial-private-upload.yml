@@ -32,7 +32,7 @@ jobs:
       STUDIO_OWNER_API_TOKEN: ${{ secrets.STUDIO_OWNER_API_TOKEN }}
       CHANNEL_SLUG: ${{ inputs.channel }}
       PACKAGE_PATH: ${{ inputs.package_path }}
-      MANIFEST_PATH: ${{ inputs.package_path }}
+      MANIFEST_PATH: ../../${{ inputs.package_path }}
     steps:
       - name: Checkout trusted repository source
         uses: actions/checkout@v4
