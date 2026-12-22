@@ -1,0 +1,9 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker from "../src/index.js";
+const env={APP_ENV:"test",GLOBAL_PAUSED:"true",ZERO_SPEND_ONLY:"true",ALLOWED_ORIGINS:"https://studio.example",OWNER_API_TOKEN:"test-secret"};
+const auth={"Authorization":"Bearer test-secret","Content-Type":"application/json"};
+const dossier={channel:"discovery",title:"Urban trees and heat",thesis:"A researched explanation of urban shade and heat.",claims:[{text:"Tree canopy can reduce heat exposure.",type:"fact",evidence:[{url:"https://www.epa.gov/heatislands",title:"Heat Island Cooling",publisher:"US EPA",excerpt:"Trees provide shade and cooling."},{url:"https://www.nature.com/articles/example",title:"Urban vegetation study",publisher:"Nature",excerpt:"A separate study on urban heat."}]}]};
+test("authenticated research validation endpoint works without D1 writes",async()=>{const r=await worker.fetch(new Request("https://worker.example/api/research/validate",{method:"POST",headers:auth,body:JSON.stringify(dossier)}),env);assert.equal(r.status,200);const b=await r.json();assert.equal(b.valid,true);assert.equal(b.dossier.readyForPublication,false);assert.ok(b.score>0)});
+test("research validation endpoint rejects unsupported evidence",async()=>{const bad={...dossier,claims:[{...dossier.claims[0],evidence:[dossier.claims[0].evidence[0]]}]};const r=await worker.fetch(new Request("https://worker.example/api/research/validate",{method:"POST",headers:auth,body:JSON.stringify(bad)}),env);assert.equal(r.status,422);assert.equal((await r.json()).error,"DISCOVERY_FACT_REQUIRES_TWO_INDEPENDENT_SOURCES")});
+test("research validation endpoint remains owner-authenticated",async()=>{const r=await worker.fetch(new Request("https://worker.example/api/research/validate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(dossier)}),env);assert.equal(r.status,401)});
