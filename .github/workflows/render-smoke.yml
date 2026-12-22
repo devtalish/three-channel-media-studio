@@ -19,36 +19,18 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends ffmpeg
-      - name: Render a synthetic 720p MP4 in temporary workspace
-        shell: bash
+      - name: Test renderer manifest validation
+        working-directory: apps/api
+        run: npm run test:render
+      - name: Render and validate a real synthetic MP4
+        working-directory: apps/render
         run: |
           set -euo pipefail
-          output="$RUNNER_TEMP/three-channel-render-smoke.mp4"
-          ffmpeg -hide_banner -loglevel error \
-            -f lavfi -i "testsrc2=size=1280x720:rate=30" \
-            -f lavfi -i "sine=frequency=440:sample_rate=48000" \
-            -t 5 -c:v libx264 -preset veryfast -pix_fmt yuv420p \
-            -c:a aac -b:a 128k -shortest -movflags +faststart "$output"
-          test -s "$output"
-          ffprobe -v error -show_entries format=duration,size \
-            -show_entries stream=codec_type,codec_name,width,height \
-            -of json "$output" > "$RUNNER_TEMP/render-smoke-report.json"
-          python3 - <<'PY'
-          import json, os
-          report = json.load(open(os.path.join(os.environ["RUNNER_TEMP"], "render-smoke-report.json")))
-          duration = float(report["format"]["duration"])
-          size = int(report["format"]["size"])
-          video = next(s for s in report["streams"] if s["codec_type"] == "video")
-          audio = next(s for s in report["streams"] if s["codec_type"] == "audio")
-          assert 4.8 <= duration <= 5.2, duration
-          assert video["codec_name"] == "h264" and video["width"] == 1280 and video["height"] == 720
-          assert audio["codec_name"] == "aac"
-          assert size > 10000
-          print({"duration_seconds": duration, "bytes": size, "video": video, "audio": audio})
-          PY
-          sha256sum "$output"
+          node src/cli.js test/fixtures/smoke.json output
+          test -s output/Render-Smoke-Test.mp4
+          ffprobe -v error -show_entries format=duration,size -show_entries stream=codec_type,codec_name,width,height -of json output/Render-Smoke-Test.mp4
       - name: Remove temporary render (no artifact upload)
         if: always()
         run: |
-          rm -f "$RUNNER_TEMP/three-channel-render-smoke.mp4" "$RUNNER_TEMP/render-smoke-report.json"
-          test ! -e "$RUNNER_TEMP/three-channel-render-smoke.mp4"
+          rm -rf apps/render/output apps/render/.render-job-*
+          test ! -e apps/render/output
