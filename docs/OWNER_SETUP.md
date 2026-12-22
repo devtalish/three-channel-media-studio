@@ -49,8 +49,8 @@ Do not send secrets in chat or commit them.
 4. It renders a short synthetic test video and uploads it as **private** to the selected channel.
 5. Verify the video appears in the intended YouTube Studio account, then delete it if you do not want to retain it.
 
-## 6. AI, voice, image and music services
+## 7. AI, voice, image and music services
 Review current free-tier terms, rate limits, commercial-use/output rights and billing settings before connecting. Disable paid fallback and auto top-ups. No provider is assumed to offer unlimited free generation.
 
-## 7. Go-live checklist
+## 8. Go-live checklist
 D1 and Worker secrets; backups; quota accounting; approval gates; private YouTube test upload; reconciliation; alerting; kill switch; human reviewer availability. Do not enable daily schedules before all pass.
