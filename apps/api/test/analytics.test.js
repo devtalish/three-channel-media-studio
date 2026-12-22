@@ -1,0 +1,7 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {validateAnalyticsRange,fetchChannelAnalytics} from "../src/analytics.js";
+test("accepts valid analytics date ranges up to one year",()=>{assert.equal(validateAnalyticsRange("2026-01-01","2026-12-31").startDate,"2026-01-01")});
+test("rejects invalid, reversed and excessive analytics ranges",()=>{assert.throws(()=>validateAnalyticsRange("2026-02-30","2026-03-01"),/INVALID_ANALYTICS_DATE_RANGE/);assert.throws(()=>validateAnalyticsRange("2026-03-02","2026-03-01"),/INVALID_ANALYTICS_DATE_RANGE/);assert.throws(()=>validateAnalyticsRange("2024-01-01","2026-01-01"),/RANGE_LIMIT/)});
+test("maps YouTube Analytics video rows into typed metrics",async()=>{const result=await fetchChannelAnalytics({accessToken:"token",startDate:"2026-12-01",endDate:"2026-12-02",fetchImpl:async()=>({ok:true,json:async()=>({columnHeaders:[{name:"video"},{name:"views"},{name:"estimatedMinutesWatched"},{name:"averageViewDuration"},{name:"subscribersGained"},{name:"subscribersLost"}],rows:[["abcdefghijk",120,30.5,15,3,1]]})})});assert.deepEqual(result[0],{videoId:"abcdefghijk",views:120,estimatedMinutesWatched:30.5,averageViewDuration:15,subscribersGained:3,subscribersLost:1})});
+test("does not leak provider response bodies on HTTP errors",async()=>{await assert.rejects(()=>fetchChannelAnalytics({accessToken:"token",startDate:"2026-12-01",endDate:"2026-12-02",fetchImpl:async()=>({ok:false,status:403})}),/YOUTUBE_ANALYTICS_HTTP_403/)});
