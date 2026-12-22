@@ -11,7 +11,7 @@ No R2, Supabase Storage, Git LFS, public media bucket or GitHub Actions artifact
 - Dashboard with operations overview, idea/research workspace, per-video analytics panel, channel registry, quotas, audit events and per-channel YouTube connect/disconnect controls.
 - Google OAuth start/callback, one-time state validation, YouTube channel identity lookup, AES-GCM token encryption and access-token refresh in Worker.
 - FFmpeg render module: validated channel palettes, 1280×720 H.264 scenes, captions, audio-track support, FFprobe QC, SHA-256 and temporary workspace cleanup.
-- Bounded YouTube resumable chunk uploader, manual private test-upload workflow and optional idempotent D1 reconciliation of private uploads.
+- Bounded YouTube resumable chunk uploader, manual private test-upload workflow, guarded editorial-package-to-private-upload workflow and optional idempotent D1 reconciliation of private uploads.
 - Channel editorial validators for source evidence, Islamic source metadata, kids safety/originality and content fingerprints.
 - Evidence-first research dossier validation and persistence for discovery facts, Islamic reference metadata and kids originality plans (validation only; not automated fact-checking).
 - Editorial-package-to-renderer CLI bridge that runs channel safety validators before FFmpeg rendering.
