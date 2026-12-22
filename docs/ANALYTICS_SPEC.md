@@ -11,3 +11,8 @@ Capture per-video and per-channel observations with observation timestamp, repor
 - Use experiments with one major variable at a time where practical. Record hypothesis, variant, sample window and outcome.
 - Never fabricate or extrapolate missing metrics. Clearly label unavailable/estimated values.
 - Analytics never automatically override editorial safety, rights or human approval.
+
+## Implemented API adapter
+The Worker exposes `GET /api/youtube/analytics?channel=islamic&startDate=YYYY-MM-DD&endDate=YYYY-MM-DD`. It requests per-video views, estimated minutes watched, average view duration and subscriber gains/losses using the YouTube Analytics API, then stores snapshots for video IDs already reconciled in D1. The adapter limits each requested window to 365 days. It does not infer impressions, CTR or retention metrics that the response does not supply.
+
+OAuth now requests `yt-analytics.readonly` in addition to YouTube upload and channel-read scopes. Enable **YouTube Analytics API** in the same Google Cloud project and reconnect the channel to grant this additional scope. This API integration has not yet been live-tested against the owner's Google project.
