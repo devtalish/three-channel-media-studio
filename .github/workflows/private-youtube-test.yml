@@ -13,6 +13,11 @@ on:
         type: choice
         default: "no"
         options: ["no", "yes"]
+      job_id:
+        description: "Optional existing production job UUID to reconcile this private upload"
+        required: false
+        type: string
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -27,6 +32,7 @@ jobs:
       STUDIO_API_URL: ${{ secrets.STUDIO_API_URL }}
       STUDIO_OWNER_API_TOKEN: ${{ secrets.STUDIO_OWNER_API_TOKEN }}
       CHANNEL_SLUG: ${{ inputs.channel }}
+      STUDIO_JOB_ID: ${{ inputs.job_id }}
       MANIFEST_PATH: channels/${{ inputs.channel }}/test-upload.json
       VIDEO_FILE: apps/render/output/test-upload.mp4
     steps:
@@ -43,6 +49,7 @@ jobs:
           test -n "$STUDIO_OWNER_API_TOKEN" || { echo "Missing STUDIO_OWNER_API_TOKEN repository secret"; exit 1; }
           case "$STUDIO_API_URL" in https://*) ;; *) echo "STUDIO_API_URL must use HTTPS"; exit 1;; esac
           test -s "$MANIFEST_PATH"
+          if [ -n "$STUDIO_JOB_ID" ]; then [[ "$STUDIO_JOB_ID" =~ ^[A-Fa-f0-9-]{36}$ ]] || { echo "Invalid STUDIO_JOB_ID"; exit 1; }; fi
       - name: Install FFmpeg
         run: |
           sudo apt-get update
