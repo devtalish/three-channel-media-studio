@@ -43,3 +43,9 @@ export async function decryptSecret(value,keyMaterial){
   const key=await deriveKey(keyMaterial),plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(parts[1])},key,unb64(parts[2]));
   return new TextDecoder().decode(plain);
 }
+
+export async function revokeGoogleToken(token,fetchImpl=fetch){
+  if(typeof token!=="string"||!token)return false;
+  const response=await fetchImpl("https://oauth2.googleapis.com/revoke",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({token})});
+  return response.ok;
+}
