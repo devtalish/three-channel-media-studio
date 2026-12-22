@@ -1,0 +1,9 @@
+{
+  "channel": "islamic",
+  "title": "Islamic Documentary Production Test",
+  "scenes": [
+    {"heading": "Knowledge and reflection", "caption": "A private technical test of the documentary production pipeline.", "duration": 3, "background": "#101b2d"},
+    {"heading": "Careful sources matter", "caption": "Educational content must be checked before publication.", "duration": 3, "background": "#173b42"},
+    {"heading": "Human review comes first", "caption": "This is a private test render, not a religious ruling.", "duration": 3, "background": "#34445c"}
+  ]
+}
