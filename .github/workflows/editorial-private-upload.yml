@@ -1,0 +1,81 @@
+name: Manual editorial package to private YouTube upload
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Target channel (must match the editorial package)"
+        required: true
+        type: choice
+        options: [islamic, kids, discovery]
+      package_path:
+        description: "Repository-relative path to a reviewed editorial package JSON"
+        required: true
+        type: string
+      confirm_private_upload:
+        description: "I reviewed the package and authorize one PRIVATE upload"
+        required: true
+        type: choice
+        default: "no"
+        options: ["no", "yes"]
+permissions:
+  contents: read
+concurrency:
+  group: editorial-private-upload-${{ inputs.channel }}
+  cancel-in-progress: false
+jobs:
+  render-and-upload:
+    if: ${{ inputs.confirm_private_upload == 'yes' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      STUDIO_API_URL: ${{ secrets.STUDIO_API_URL }}
+      STUDIO_OWNER_API_TOKEN: ${{ secrets.STUDIO_OWNER_API_TOKEN }}
+      CHANNEL_SLUG: ${{ inputs.channel }}
+      PACKAGE_PATH: ${{ inputs.package_path }}
+      MANIFEST_PATH: ${{ inputs.package_path }}
+    steps:
+      - name: Checkout trusted repository source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate owner credentials, package path and editorial policy
+        working-directory: apps/render
+        run: |
+          set -euo pipefail
+          test -n "$STUDIO_API_URL" || { echo "Missing STUDIO_API_URL repository secret"; exit 1; }
+          test -n "$STUDIO_OWNER_API_TOKEN" || { echo "Missing STUDIO_OWNER_API_TOKEN repository secret"; exit 1; }
+          case "$STUDIO_API_URL" in https://*) ;; *) echo "STUDIO_API_URL must use HTTPS"; exit 1;; esac
+          case "$PACKAGE_PATH" in /*|*..*|*\\*) echo "Package path must be a safe repository-relative path"; exit 1;; esac
+          test -s "../../$PACKAGE_PATH"
+          node --input-type=module - "$PACKAGE_PATH" "$CHANNEL_SLUG" <<'NODE'
+          import fs from "node:fs";
+          import {validateEditorialPackage} from "../api/src/editorial.js";
+          const file=process.argv[2],channel=process.argv[3];
+          const pkg=JSON.parse(fs.readFileSync("../../"+file,"utf8"));
+          const checked=validateEditorialPackage(pkg);
+          if(checked.channel!==channel) throw new Error("PACKAGE_CHANNEL_MISMATCH");
+          console.log(JSON.stringify({channel:checked.channel,title:checked.title,scenes:checked.scenes.length,estimatedDuration:checked.estimatedDuration,claims:checked.claims.length,requiresHumanApproval:true}));
+          NODE
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+      - name: Render reviewed editorial package
+        working-directory: apps/render
+        run: |
+          set -euo pipefail
+          node src/render-package-cli.js "../../$PACKAGE_PATH" output
+          mapfile -t videos < <(find output -maxdepth 1 -type f -name '*.mp4' -size +0c -print)
+          test "${#videos[@]}" -eq 1 || { echo "Expected exactly one rendered MP4"; exit 1; }
+          echo "VIDEO_FILE=${videos[0]}" >> "$GITHUB_ENV"
+      - name: Upload privately to the selected channel
+        working-directory: apps/render
+        run: node src/upload-cli.js
+      - name: Clean temporary media
+        if: always()
+        run: |
+          rm -rf apps/render/output apps/render/.render-job-*
+          test ! -e apps/render/output
