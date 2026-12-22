@@ -21,7 +21,7 @@ This repository includes a manual GitHub Actions deployment workflow. It does no
 - GitHub repository secret `STUDIO_API_URL`: Worker base URL.
 - GitHub repository secret `STUDIO_OWNER_API_TOKEN`: same value as Worker `OWNER_API_TOKEN`.
 
-Google OAuth Web application settings: authorized JavaScript origin = exact Pages origin; authorized redirect URI = exact Worker callback URL. Add YouTube Data API v3 to the Google Cloud project. Connect one channel at a time and verify its displayed identity.
+Google OAuth Web application settings: authorized JavaScript origin = exact Pages origin; authorized redirect URI = exact Worker callback URL. These are different fields: the origin has no path; the redirect URI includes `/oauth/youtube/callback`. Add YouTube Data API v3 to the Google Cloud project. Connect one channel at a time and verify its displayed identity.
 
 ## Deploy and verify
 Open GitHub → Actions → Manual Cloudflare deployment → Run workflow. Select `yes` only after reviewing the workflow, D1 ID, CORS origin and account billing controls. Then verify Worker `/api/health`, dashboard connection, D1 and channel registry.
