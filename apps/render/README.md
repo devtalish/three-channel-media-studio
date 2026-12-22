@@ -1,18 +1,23 @@
 # Ephemeral render worker
 
-This is the render plane for the no-bucket architecture. Production rendering runs inside a fresh GitHub-hosted Ubuntu runner. The local workspace is temporary and is destroyed when the job ends.
+A fresh GitHub-hosted Ubuntu runner creates the final MP4 in a temporary workspace. FFmpeg builds channel-specific 1280×720 H.264 scenes, joins them, adds an audio track (silence for smoke tests; a supplied voiceover for production), validates the final file with FFprobe and computes SHA-256. Temporary scene files are deleted after rendering.
 
-## Contract
+## Manifest
+```json
+{
+  "channel": "discovery",
+  "title": "A New Beginning",
+  "scenes": [
+    {"heading":"The first step","caption":"Small actions create momentum.","duration":5,"background":"#17253b"},
+    {"heading":"Build consistency","caption":"Progress compounds when you keep going.","duration":5,"background":"#334e68"}
+  ],
+  "voiceoverPath": null
+}
+```
 
-- Receive a validated job ID and immutable metadata manifest; never accept arbitrary shell commands.
-- Create/download only allowlisted, rights-cleared assets into a job-specific temporary directory.
-- Validate input size, media type, duration, codec and source rights before rendering.
-- Render with pinned FFmpeg versions and deterministic templates.
-- Produce MP4, thumbnail, captions, QC JSON, checksums and structured logs.
-- Upload the finished MP4 directly to the correct YouTube channel using resumable upload and explicit private visibility.
-- Persist only metadata, checksums and YouTube video ID in D1.
-- Do not upload videos or media files as GitHub Actions artifacts.
-- Do not depend on R2, Supabase Storage, Git LFS, Google Drive or a public file bucket.
-- Clean the workspace on success and failure. If a job fails, regenerate temporary assets from durable job metadata.
-- Enforce maximum runtime, disk use, output size, retries and concurrency. No GPU or paid compute is assumed.
-- Never download or execute untrusted scripts, plugins or binaries.
+Background colours must belong to the selected channel palette. Each scene is 2–30 seconds; a job is at most 10 minutes. Voiceover paths must remain inside the job workspace. The first renderer uses safe text-led scenes and original copy; it does not claim to generate cinematic footage or AI animation. Future visual adapters must supply licensed scene media and pass the same QC/rights gates.
+
+Run from `apps/render`:
+`node src/cli.js ./manifest.json ./output`
+
+No R2, Actions artifact, persistent media bucket, GPU or local PC rendering is required. The final file is intended for direct private YouTube upload by a later integration stage.
