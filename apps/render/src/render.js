@@ -16,7 +16,7 @@ function run(command,args) {
 }
 function filterPath(value){return value.replace(/\\/g,"\\\\").replace(/:/g,"\\:").replace(/'/g,"\\'").replace(/,/g,"\\,").replace(/\[/g,"\\[").replace(/\]/g,"\\]")}
 function drawText(file,y,size,color){return "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:textfile="+filterPath(file)+":fontcolor="+color+":fontsize="+size+":x=(w-text_w)/2:y="+y+":line_spacing=12:shadowcolor=black@0.5:shadowx=2:shadowy=2"}
-function wrapText(value,max){const words=String(value).split(/\\s+/),lines=[];let line="";for(const word of words){const next=line?line+" "+word:word;if(next.length>max&&line){lines.push(line);line=word}else line=next}if(line)lines.push(line);return lines.join("\\n")}
+export function wrapText(value,max){const words=String(value).trim().split(/\s+/),lines=[];let line="";for(const word of words){const next=line?line+" "+word:word;if(next.length>max&&line){lines.push(line);line=word}else line=next}if(line)lines.push(line);return lines.join("\n")}
 async function probe(file,ffprobe="ffprobe"){
   const out=await new Promise((resolve,reject)=>{const child=spawn(ffprobe,["-v","error","-show_entries","format=duration,size","-show_entries","stream=codec_type,codec_name,width,height","-of","json",file],{stdio:["ignore","pipe","pipe"]});let data="",err="";child.stdout.on("data",x=>data+=x);child.stderr.on("data",x=>err+=x);child.on("error",reject);child.on("close",c=>c===0?resolve(data):reject(new Error(err)))});
   const report=JSON.parse(out),video=report.streams?.find(x=>x.codec_type==="video"),audio=report.streams?.find(x=>x.codec_type==="audio"),duration=Number(report.format?.duration),bytes=Number(report.format?.size);
