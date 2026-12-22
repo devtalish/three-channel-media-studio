@@ -7,7 +7,7 @@ workers_dev = true
 APP_ENV = "production"
 GLOBAL_PAUSED = "true"
 ZERO_SPEND_ONLY = "true"
-ALLOWED_ORIGINS = "http://localhost:8788"
+ALLOWED_ORIGINS = "https://three-channel-media-studio-dashboard.pages.dev"
 
 [[d1_databases]]
 binding = "DB"
