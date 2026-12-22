@@ -1,14 +1,17 @@
 # Security policy
 
 - Never commit API keys, OAuth client secrets, refresh tokens, signing keys, database credentials, personal data or private media.
-- Use Worker secrets for API credentials; GitHub Actions secrets only for workflows that need them. Never print secrets in logs.
-- Secret-bearing production workflows must run only from trusted default-branch code via schedule or manual dispatch. Never expose channel tokens to fork pull requests or untrusted branches.
-- The repository is public. Keep all private assets, scripts containing sensitive information, channel tokens and personal data outside Git.
-- Bootstrap API auth uses a high-entropy owner bearer token over HTTPS. Replace with a full identity provider/RBAC before multi-user operation.
-- Verify channel identity for every OAuth connection; isolate tokens per channel; request minimum scopes.
-- Encrypt OAuth refresh tokens if stored in D1; keep encryption key in Worker secrets. Until a dedicated vault exists, keep refresh tokens in GitHub Actions secrets.
-- No media object bucket is used. Runner workspaces are ephemeral; final videos are uploaded privately to the correct YouTube channel.
+- Use Worker secrets for API credentials; GitHub Actions secrets only for trusted workflows. Never print secrets in logs.
+- Secret-bearing production workflows run only from trusted main-branch code; never expose channel tokens to fork pull requests.
+- The repository is public. Keep private assets, private scripts and personal data outside Git.
+- Owner API uses a high-entropy bearer token over HTTPS. This is a single-owner bootstrap control, not multi-user RBAC.
+- OAuth state is random, hashed before D1 storage, expires after 10 minutes and is consumed once.
+- Access and refresh tokens are encrypted with AES-GCM using OAUTH_ENCRYPTION_KEY before D1 storage. Keep this key only as a Worker secret. Never return refresh tokens to the runner.
+- Runner requests a short-lived access token through the authenticated Worker endpoint. Restrict STUDIO_OWNER_API_TOKEN to trusted GitHub Actions workflows.
+- Verify the returned YouTube channel title and ID before private upload. Disconnect incorrect channel mappings.
+- Use least-privilege OAuth scopes and exact HTTPS CORS origins.
+- No media object bucket is used. Runner workspaces are ephemeral; final videos are uploaded privately.
 - Approval events are append-only and identify reviewer and artifact version.
-- Minimize personal data, redact logs, set retention, back up D1, test restore.
+- Minimize personal data, redact logs, back up D1, test restore.
 - Keep children's personal information out of the system.
 - On suspected leak: revoke/rotate provider credential, redeploy, inspect audit logs and invalidate sessions.
