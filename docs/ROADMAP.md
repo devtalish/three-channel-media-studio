@@ -1,17 +1,36 @@
 # Delivery phases and acceptance gates
 
-0. **Specification and risk baseline** — channel profiles, workflow, architecture, budget/security policies. Exit: owner agrees editorial and privacy settings.
-1. **Secure foundation** — repository, D1 schema, authenticated Worker skeleton, dashboard shell, CI, deployment templates. Exit: tests/schema pass; unauthenticated owner routes reject; no secrets in source.
-2. **Cloud control-plane wiring** — Cloudflare D1, Worker secrets and Pages. Exit: health/database checks, quota visibility, pause switch. No R2 or storage payment method.
-3. **Ephemeral execution plane** — GitHub Actions workflow on trusted main-branch schedule/manual dispatch; bounded workspace, FFmpeg install, no artifacts, least permissions. Exit: runner creates synthetic test MP4, checks output and cleans workspace.
-4. **Editorial engine** — idea intake, source capture, deduplication, script versions, claims and review states. Exit: unsupported factual claims cannot pass review.
-5. **Asset/audio pipeline** — storyboard, asset manifests, voice/music/visual adapters, rights registry, captions. Exit: every asset has rights status; channel-specific restrictions enforced; intermediate files remain ephemeral.
-6. **Rendering and QC** — CPU FFmpeg templates and media QC. Exit: synthetic test render and failure tests pass within runner disk/memory/time limits.
-7. **YouTube integration** — OAuth per channel, resumable private upload, metadata, Made for Kids setting, reconciliation. Exit: private test upload and duplicate prevention.
-8. **Optional archive** — consider Google Drive only if owner requests it; enforce account quota and make archive failures non-blocking.
-9. **Analytics** — Data/Analytics API ingestion, reports, experiments. Exit: source/time-window metadata and missing-data handling.
-10. **Moderation and operations** — comment triage, alerts, backups, restore drills. Exit: sensitive issues escalate; kill switch tested.
-11. **Controlled pilot** — one draft/private video per channel; then human-approved publishing. Exit: sustained quality, rights, safety and quota evidence.
-12. **Cadence optimization** — approach 1/day/channel only after measured resource capacity. Exit: 30-day operating evidence and no unapproved spending.
+## Implemented in the repository
+- Product/channel specifications, editorial rules, D1 metadata schema and Cloudflare Worker control-plane foundation.
+- Owner authentication, CORS, API routes for jobs/ideas/assets/rights/claims/approvals/quotas/audit, and sequential stage-transition checks.
+- No-bucket media lifecycle: ephemeral runner workspace, D1 metadata only, direct private YouTube upload.
+- FFmpeg CPU renderer for text-led channel-coloured 720p scenes, basic line wrapping, subtle motion, audio track, FFprobe checks, SHA-256 and cleanup.
+- Editorial package validation for source evidence, Islamic source metadata, kids originality/safety and content fingerprints.
+- Google OAuth start/callback, one-time state, YouTube channel identity lookup, AES-GCM token encryption and refresh.
+- Bounded resumable YouTube uploader and manual private test-upload workflow.
+- Dashboard overview and per-channel YouTube connection controls.
+- CI with Node tests, SQLite schema checks, workflow/TOML validation and actual FFmpeg integration render.
 
-Never promise viral growth, unlimited free AI generation, or guaranteed daily output at $0. No automatic paid fallback. No unreviewed religious or children's publishing.
+## Remaining phases
+1. **Run current CI on latest head** — verify the final renderer motion/wrapping commit and fix any failures.
+2. **Provision Cloudflare control plane** — owner creates D1 and Pages, sets exact CORS and secrets, deploys paused. No R2.
+3. **Connect and verify YouTube channels** — owner configures Google OAuth Web client, connects all three channels and checks channel identities.
+4. **Private upload acceptance** — owner runs one manual private test upload per channel; verify correct destination and Made for Kids declaration.
+5. **Production content engine** — implement source capture/research, topic scoring/deduplication, script generation, claim extraction, citation validation, storyboard generation and version history.
+6. **Provider adapters** — research providers and integrate only those whose current free-tier, commercial-use, privacy and rate-limit terms are verified. Add voice, image/video, music and caption generation. No free/unlimited assumptions.
+7. **Visual production renderer** — add licensed/generated image sequences, motion graphics, character animation for kids, narration timing, transitions, music ducking, subtitles and thumbnail generation. Current text-led renderer is not final quality.
+8. **Production orchestration** — durable job runner, retries, idempotency, scheduling, provider usage ledger, concurrency, notifications, dead-letter handling and recovery.
+9. **D1 publication reconciliation** — store uploaded video IDs, metadata and job stage; reconcile uncertain uploads to prevent duplicates.
+10. **Approval dashboard** — script/claim/asset/final-video/thumbnail review, reviewer identity, preview, changes-requested workflow and publication lock.
+11. **Analytics and experiments** — YouTube Analytics API integration, impressions/CTR/retention/watch-time/subscriber reporting, title/thumbnail experiments.
+12. **Operations and moderation** — backups/restore, alerting, comment triage, abuse/spam handling, incident response and audit retention.
+13. **Controlled pilot** — one private video per channel, human review, then public release only after separate approval.
+14. **Cadence scale-up** — measure real provider, render, review and upload capacity before enabling one daily video per channel.
+
+## Non-negotiable launch gates
+- No public publishing by default.
+- No unreviewed Islamic or kids content.
+- No unknown asset rights.
+- No paid fallback, auto-top-ups or silent upgrades.
+- No daily schedule until one full end-to-end private test succeeds for each channel.
+- Three videos/day is a target, not a $0 guarantee.
