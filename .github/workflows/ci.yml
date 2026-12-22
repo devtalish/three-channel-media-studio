@@ -14,7 +14,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: API syntax and tests
+      - name: Install FFmpeg for renderer integration tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+      - name: API and renderer syntax/integration tests
         working-directory: apps/api
         run: npm run check
       - name: Validate SQL schema and seed data
