@@ -13,6 +13,7 @@ No R2, Supabase Storage, Git LFS, public media bucket or GitHub Actions artifact
 - FFmpeg render module: validated channel palettes, 1280×720 H.264 scenes, captions, audio-track support, FFprobe QC, SHA-256 and temporary workspace cleanup.
 - Bounded YouTube resumable chunk uploader and a manual private test-upload workflow.
 - Channel editorial validators for source evidence, Islamic source metadata, kids safety/originality and content fingerprints.
+- Evidence-first research dossier validator API with independent-source checks for discovery facts, explicit Islamic reference metadata, kids originality plans and regression tests (validation only; not automated fact-checking).
 - CI and manual render smoke workflows.
 
 ## Not yet production-complete
