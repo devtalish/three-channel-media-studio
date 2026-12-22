@@ -1,6 +1,7 @@
 import {validateStorageMetadata} from "./storage.js";
 import {validateResearchDossier,scoreResearchDossier} from "./research.js";
 import {validatePrivatePublication} from "./publications.js";
+import {fetchChannelAnalytics,validateAnalyticsRange} from "./analytics.js";
 import {assertTransition} from "./pipeline.js";
 import {createAuthorizationUrl,exchangeAuthorizationCode,refreshAccessToken,fetchAuthorizedYouTubeChannel,encryptSecret,decryptSecret,revokeGoogleToken} from "./oauth.js";
 const CHANNELS=[{id:"ch_islamic",slug:"islamic",name:"Islamic Documentaries",category:"islamic"},{id:"ch_kids",slug:"kids",name:"Kids Rhymes",category:"kids"},{id:"ch_discovery",slug:"discovery",name:"Discovery & Motivation",category:"discovery"}];
@@ -45,7 +46,7 @@ export default {async fetch(req,env){
  if(!u.pathname.startsWith("/api/"))return json({error:"NOT_FOUND"},404,h);
  if(!await owner(req,env))return json({error:"UNAUTHORIZED"},401,h);
  const actor="owner";
- const known=["/api/channels","/api/status","/api/jobs","/api/ideas","/api/assets","/api/approvals","/api/claims","/api/research/validate","/api/publications/reconcile","/api/quotas","/api/audit","/api/youtube/oauth/start","/api/youtube/connections","/api/youtube/access-token","/api/youtube/disconnect"].includes(u.pathname)||/^\/api\/jobs\/[a-f0-9-]+$/i.test(u.pathname)||/^\/api\/ideas\/[a-f0-9-]+\/research$/i.test(u.pathname)||/^\/api\/assets\/[a-f0-9-]+\/rights-review$/i.test(u.pathname);
+ const known=["/api/channels","/api/status","/api/jobs","/api/ideas","/api/assets","/api/approvals","/api/claims","/api/research/validate","/api/publications/reconcile","/api/quotas","/api/audit","/api/youtube/oauth/start","/api/youtube/connections","/api/youtube/analytics","/api/youtube/access-token","/api/youtube/disconnect"].includes(u.pathname)||/^\/api\/jobs\/[a-f0-9-]+$/i.test(u.pathname)||/^\/api\/ideas\/[a-f0-9-]+\/research$/i.test(u.pathname)||/^\/api\/assets\/[a-f0-9-]+\/rights-review$/i.test(u.pathname);
  if(!known)return json({error:"NOT_FOUND"},404,h);
  if(["POST","PATCH"].includes(req.method)&&Number(req.headers.get("Content-Length")||0)>32768)return bad("BODY_TOO_LARGE",413);
  try{
@@ -53,10 +54,34 @@ export default {async fetch(req,env){
    const d=await body(req),channel=CHANNELS.find(x=>x.slug===d.channel);
    if(!channel)return bad("INVALID_CHANNEL");
    if(!env.GOOGLE_CLIENT_ID||!env.GOOGLE_REDIRECT_URI)return json({error:"YOUTUBE_OAUTH_NOT_CONFIGURED"},503,h);
-   let authorizationUrl;try{const state=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");authorizationUrl=createAuthorizationUrl({clientId:env.GOOGLE_CLIENT_ID,redirectUri:env.GOOGLE_REDIRECT_URI,state,scopes:["https://www.googleapis.com/auth/youtube.upload","https://www.googleapis.com/auth/youtube.readonly"]});await env.DB.prepare("DELETE FROM oauth_states WHERE expires_at<=?").bind(new Date().toISOString()).run();await env.DB.prepare("INSERT INTO oauth_states(state_hash,channel_id,expires_at) VALUES(?,?,?)").bind(await sha256Hex(state),channel.id,new Date(Date.now()+10*60*1000).toISOString()).run();return json({authorizationUrl,expiresInSeconds:600},200,h)}catch(error){return bad(error.message,400)}
+   let authorizationUrl;try{const state=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");authorizationUrl=createAuthorizationUrl({clientId:env.GOOGLE_CLIENT_ID,redirectUri:env.GOOGLE_REDIRECT_URI,state,scopes:["https://www.googleapis.com/auth/youtube.upload","https://www.googleapis.com/auth/youtube.readonly","https://www.googleapis.com/auth/yt-analytics.readonly"]});await env.DB.prepare("DELETE FROM oauth_states WHERE expires_at<=?").bind(new Date().toISOString()).run();await env.DB.prepare("INSERT INTO oauth_states(state_hash,channel_id,expires_at) VALUES(?,?,?)").bind(await sha256Hex(state),channel.id,new Date(Date.now()+10*60*1000).toISOString()).run();return json({authorizationUrl,expiresInSeconds:600},200,h)}catch(error){return bad(error.message,400)}
   }
   if(u.pathname==="/api/youtube/connections"&&req.method==="GET"){
    const r=await env.DB.prepare("SELECT c.slug,c.name,o.youtube_channel_id,o.youtube_channel_title,o.connected_at,o.access_token_expires_at FROM channels c LEFT JOIN oauth_credentials o ON o.channel_id=c.id ORDER BY c.slug").all();return json({connections:r.results||[]},200,h)
+  }
+  if(u.pathname==="/api/youtube/analytics"&&req.method==="GET"){
+   if(!env.GOOGLE_CLIENT_ID||!env.GOOGLE_CLIENT_SECRET||!env.OAUTH_ENCRYPTION_KEY)return json({error:"YOUTUBE_OAUTH_NOT_CONFIGURED"},503,h);
+   const channel=CHANNELS.find(x=>x.slug===u.searchParams.get("channel")),startDate=u.searchParams.get("startDate"),endDate=u.searchParams.get("endDate");
+   if(!channel)return bad("INVALID_CHANNEL");
+   try{validateAnalyticsRange(startDate,endDate)}catch(error){return bad(error.message,422,h)}
+   const saved=await env.DB.prepare("SELECT * FROM oauth_credentials WHERE channel_id=?").bind(channel.id).first();
+   if(!saved)return bad("YOUTUBE_CHANNEL_NOT_CONNECTED",404);
+   let accessToken,expiresAt=Date.parse(saved.access_token_expires_at);
+   if(expiresAt>Date.now()+120000)accessToken=await decryptSecret(saved.access_token_ciphertext,env.OAUTH_ENCRYPTION_KEY);
+   else{
+    const refresh=await decryptSecret(saved.refresh_token_ciphertext,env.OAUTH_ENCRYPTION_KEY),token=await refreshAccessToken({refreshToken:refresh,clientId:env.GOOGLE_CLIENT_ID,clientSecret:env.GOOGLE_CLIENT_SECRET});
+    accessToken=token.access_token;expiresAt=Date.now()+Number(token.expires_in)*1000;
+    await env.DB.prepare("UPDATE oauth_credentials SET access_token_ciphertext=?,access_token_expires_at=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE channel_id=?").bind(await encryptSecret(accessToken,env.OAUTH_ENCRYPTION_KEY),new Date(expiresAt).toISOString(),channel.id).run();
+   }
+   let metrics;try{metrics=await fetchChannelAnalytics({accessToken,startDate,endDate})}catch(error){return json({error:error.message||"ANALYTICS_FETCH_FAILED"},502,h)}
+   let stored=0;
+   for(const item of metrics){
+    const publication=await env.DB.prepare("SELECT id FROM publications WHERE youtube_video_id=? AND channel_id=?").bind(item.videoId,channel.id).first();
+    if(!publication)continue;
+    await env.DB.prepare("INSERT INTO analytics_snapshots(id,publication_id,observed_at,window_start,window_end,metrics_json,source) VALUES(?,?,?,?,?,?,?)").bind(uuid(),publication.id,new Date().toISOString(),startDate,endDate,JSON.stringify(item),"youtube_analytics").run();stored++;
+   }
+   await audit(env,actor,"youtube.analytics_synced","channel",channel.id,{rows:metrics.length,stored,startDate,endDate});
+   return json({channel:channel.slug,startDate,endDate,metrics,stored},200,h)
   }
   if(u.pathname==="/api/youtube/access-token"&&req.method==="POST"){
    if(!env.GOOGLE_CLIENT_ID||!env.GOOGLE_CLIENT_SECRET||!env.OAUTH_ENCRYPTION_KEY)return json({error:"YOUTUBE_OAUTH_NOT_CONFIGURED"},503,h);
