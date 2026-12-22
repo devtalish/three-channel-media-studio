@@ -33,3 +33,7 @@ Database and private storage; backups; quota accounting; approval gates; private
 
 
 See [Cloudflare deployment checklist](DEPLOYMENT_CLOUDFLARE.md) for the manual deployment workflow and exact GitHub secret names.
+
+
+## Media storage
+No R2 bucket, payment method or Supabase Storage project is required. Media will be created on a temporary GitHub-hosted runner and uploaded directly to YouTube as private. Google Drive archiving, if later desired, is optional and requires separate approval.
