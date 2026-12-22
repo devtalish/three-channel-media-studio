@@ -3,37 +3,36 @@
 Do not send secrets in chat or commit them.
 
 ## GitHub
-Enable Actions. Review workflow permissions and keep least privilege. No production media or credentials in Git.
+1. Keep the repository public if using the documented free standard runner model. GitHub's public-repository runner terms and hardware limits can change; recheck before enabling automation.
+2. Enable Actions and review workflow permissions.
+3. Keep private assets, credentials, scripts with sensitive information and personal data outside Git.
+4. Production workflows must run only from trusted main-branch code. Never expose secrets to untrusted pull requests.
 
 ## Cloudflare
-1. Check current Workers, D1, R2, Pages, Queues/Workflows quotas, region support and free eligibility in your account.
-2. Create D1 database; apply `database/schema.sql` after Wrangler config is completed.
-3. Create a private R2 bucket; public access remains disabled.
-4. Set Worker secret `OWNER_API_TOKEN` using a high-entropy random value via Wrangler secret command.
-5. Configure billing alerts and ensure paid overages are disabled. Don't deploy until database ID and bindings are correct.
-6. Deploy Worker and Pages only after reviewing config. A custom domain is optional and may cost money.
+1. Create a D1 database; apply `database/schema.sql` after Wrangler config is completed.
+2. Create a Pages project for the dashboard.
+3. Create a narrowly scoped Cloudflare API token for Worker, D1 and Pages deployment.
+4. Set Worker secret `OWNER_API_TOKEN` using a high-entropy random value.
+5. Configure exact HTTPS CORS origin and keep `GLOBAL_PAUSED=true`, `ZERO_SPEND_ONLY=true`.
+6. Deploy only after reviewing the database ID, secrets and configuration.
+7. No R2 bucket, payment method or Cloudflare object-storage setup is required.
 
 ## YouTube / Google Cloud (later phase)
 1. Create Google Cloud project; enable YouTube Data API v3 and YouTube Analytics API as required.
-2. Configure OAuth consent screen, redirect URI and OAuth client.
+2. Configure OAuth consent screen, redirect URI and OAuth client after the application callback is implemented.
 3. Connect each channel separately; verify returned channel identity before token storage.
 4. Begin with private uploads and minimum OAuth scopes. Public publishing remains human-approved.
-5. Check current quota allocation and official API policies. Apply for quota increases through Google's process if needed.
+5. Check current quota allocation and official API policies.
 6. Store client secret and refresh tokens only in protected runtime secrets/encrypted storage. Never commit or paste them into chat.
 7. Review Made for Kids requirements and platform terms.
 
 ## AI, voice, image, music
 Review current free-tier terms, rate limits, commercial-use/output rights and billing settings before connecting. Disable paid fallback and auto top-ups. Add credentials only as runtime secrets and set conservative quotas from provider dashboards.
 
-## Rendering
-Choose cloud compute only after verifying actual free capacity and terms. Cloudflare Workers cannot render long videos; GitHub Actions is not unlimited render/GPU compute. Start with a synthetic test clip and measured resource caps.
+## Rendering and storage
+Media is generated on a temporary GitHub-hosted runner workspace and uploaded directly to YouTube as private. No R2, Supabase Storage, Git LFS or Actions artifact is needed. The repository is public; the standard ubuntu-latest runner has finite disk/RAM/CPU and no GPU. A synthetic render smoke test is provided under GitHub Actions. Google Drive archiving is optional future work and is not needed to run the pipeline.
 
 ## Go-live checklist
-Database and private storage; backups; quota accounting; approval gates; private YouTube test upload; reconciliation; alerting; kill switch; human reviewer availability. Do not enable daily schedules before all pass.
-
+D1 and Worker secrets; backups; quota accounting; approval gates; private YouTube test upload; reconciliation; alerting; kill switch; human reviewer availability. Do not enable daily schedules before all pass.
 
 See [Cloudflare deployment checklist](DEPLOYMENT_CLOUDFLARE.md) for the manual deployment workflow and exact GitHub secret names.
-
-
-## Media storage
-No R2 bucket, payment method or Supabase Storage project is required. Media will be created on a temporary GitHub-hosted runner and uploaded directly to YouTube as private. Google Drive archiving, if later desired, is optional and requires separate approval.
