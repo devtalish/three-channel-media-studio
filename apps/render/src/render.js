@@ -33,7 +33,7 @@ export async function renderVideo(input,{workspace=process.cwd(),outputDir=path.
       const scene=manifest.scenes[i],heading=path.join(work,"heading-"+i+".txt"),caption=path.join(work,"caption-"+i+".txt"),clip=path.join(work,"scene-"+i+".mp4");
       await fs.writeFile(heading,scene.heading,{mode:0o600});await fs.writeFile(caption,scene.caption,{mode:0o600});
       const vf=["drawbox=x=0:y=0:w=iw:h=18:color=0xD5AD68@0.95:t=fill",drawText(heading,245,54,"white"),drawText(caption,350,30,"0xF2F5F8")].join(",");
-      await run(ffmpeg,["-hide_banner","-loglevel","error","-y","-f","lavfi","-i","color=c="+scene.background+":s=1280x720:r=30","-vf",vf,"-t",String(scene.duration),"-an","-c:v","libx264","-preset","veryfast","-crf","22","-pix_fmt","yuv420p","-r","30",clip]);
+      await run(ffmpeg,["-hide_banner","-loglevel","error","-y","-f","lavfi","-i","color=c="+scene.background.replace("#","0x")+":s=1280x720:r=30","-vf",vf,"-t",String(scene.duration),"-an","-c:v","libx264","-preset","veryfast","-crf","22","-pix_fmt","yuv420p","-r","30",clip]);
       clips.push(clip);
     }
     const list=path.join(work,"concat.txt");
