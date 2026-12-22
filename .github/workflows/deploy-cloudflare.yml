@@ -1,9 +1,9 @@
-name: Manual Cloudflare deployment
+name: Manual Cloudflare Worker and D1 deployment
 on:
   workflow_dispatch:
     inputs:
       confirm_deploy:
-        description: "Deploy the Worker and static dashboard to Cloudflare?"
+        description: "Deploy the Worker and apply the D1 schema to Cloudflare?"
         required: true
         type: choice
         default: "no"
