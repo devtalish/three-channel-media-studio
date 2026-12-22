@@ -18,3 +18,4 @@ CREATE TABLE IF NOT EXISTS oauth_credentials(channel_id TEXT PRIMARY KEY REFEREN
 CREATE TABLE IF NOT EXISTS audit_events(id TEXT PRIMARY KEY,actor TEXT NOT NULL,action TEXT NOT NULL,entity_type TEXT NOT NULL,entity_id TEXT,details_json TEXT NOT NULL DEFAULT '{}',created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now')));
 INSERT OR IGNORE INTO channels(id,slug,name,category,timezone) VALUES('ch_islamic','islamic','Islamic Documentaries','islamic','Asia/Karachi'),('ch_kids','kids','Kids Rhymes','kids','Asia/Karachi'),('ch_discovery','discovery','Discovery & Motivation','discovery','Asia/Karachi');
 INSERT OR IGNORE INTO schema_migrations(version) VALUES('0001_initial');
+INSERT OR IGNORE INTO schema_migrations(version) VALUES('0002_ephemeral_media_and_youtube_oauth');
