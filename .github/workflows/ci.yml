@@ -33,6 +33,9 @@ jobs:
           print('Schema valid; channel seeds and foreign keys verified.')
           PY
 
+      - name: Bundle Cloudflare Worker without deploying
+        run: npx --yes wrangler@4 deploy --dry-run --config=apps/api/wrangler.toml
+
       - name: Validate deployment configuration syntax
         run: |
           ruby -e 'require "yaml"; ARGV.each { |f| YAML.load_file(f, aliases: true) }; puts "Workflow YAML valid."' .github/workflows/*.yml
