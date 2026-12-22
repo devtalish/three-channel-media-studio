@@ -31,7 +31,7 @@ jobs:
             -c:a aac -b:a 128k -shortest -movflags +faststart "$output"
           test -s "$output"
           ffprobe -v error -show_entries format=duration,size \
-            -show_entries stream=codec_name,width,height \
+            -show_entries stream=codec_type,codec_name,width,height \
             -of json "$output" > "$RUNNER_TEMP/render-smoke-report.json"
           python3 - <<'PY'
           import json, os
