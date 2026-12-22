@@ -13,11 +13,14 @@ No R2, Supabase Storage, Git LFS, public media bucket or GitHub Actions artifact
 - FFmpeg render module: validated channel palettes, 1280×720 H.264 scenes, captions, audio-track support, FFprobe QC, SHA-256 and temporary workspace cleanup.
 - Bounded YouTube resumable chunk uploader, manual private test-upload workflow and optional idempotent D1 reconciliation of private uploads.
 - Channel editorial validators for source evidence, Islamic source metadata, kids safety/originality and content fingerprints.
-- Evidence-first research dossier validator API with independent-source checks for discovery facts, explicit Islamic reference metadata, kids originality plans and regression tests (validation only; not automated fact-checking).
+- Evidence-first research dossier validation and persistence for discovery facts, Islamic reference metadata and kids originality plans (validation only; not automated fact-checking).
+- Editorial-package-to-renderer CLI bridge that runs channel safety validators before FFmpeg rendering.
+- Per-video YouTube Analytics adapter and D1 snapshots for views, watch minutes, average view duration and subscriber gains/losses.
+- Idempotent private-upload reconciliation into D1 with a publication-review hold.
 - CI and manual render smoke workflows.
 
 ## Not yet production-complete
-The renderer currently uses text-led procedural scenes, not rich cinematic footage or character animation. No live AI/research/TTS/music/image providers are connected. Full research and script generation, richer storyboard/asset pipelines, full analytics ingestion, comment moderation, automated daily orchestration, analytics ingestion, comment moderation and production-grade identity/RBAC and public publishing controls remain to be implemented and tested. Daily three-video output is a target, not a guarantee at $0.
+The renderer currently uses text-led procedural scenes, not rich cinematic footage or character animation. No live AI/research/TTS/music/image providers are connected. AI-assisted research and script generation, richer storyboard/asset pipelines, full analytics reporting and dashboard visualization, comment moderation, automated daily orchestration, production-grade identity/RBAC and public publishing controls remain to be implemented and tested. Daily three-video output is a target, not a guarantee at $0.
 
 ## Start here
 - [Architecture](docs/ARCHITECTURE.md)
