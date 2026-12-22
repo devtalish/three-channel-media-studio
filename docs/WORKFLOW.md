@@ -14,7 +14,7 @@
 11. Separate publication approval is required before public/scheduled release.
 12. Analytics snapshots include source and observation window.
 
-## What currently works
+## Available manual production path\n\nA reviewed editorial package JSON can be stored in the repository and processed with **Actions → Manual editorial package to private YouTube upload**. The workflow checks that the selected channel matches the package, runs the channel editorial validator, renders one MP4 on an ephemeral runner, uploads it as private and removes temporary media. It requires explicit `yes` confirmation and the existing Worker/YouTube secrets. It does not generate research, narration, music or imagery; the current renderer is text-led. This is a controlled manual path, not the daily autonomous scheduler.\n\n## What currently works
 - Editorial package validation and channel safety rules.
 - FFmpeg text-led 720p renderer, audio track support, QC and temporary cleanup.
 - Google OAuth connection, encrypted token storage and access-token refresh.
