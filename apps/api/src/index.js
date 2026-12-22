@@ -1,3 +1,4 @@
+import {validateStorageMetadata} from "./storage.js";
 const CHANNELS=[{id:"ch_islamic",slug:"islamic",name:"Islamic Documentaries",category:"islamic"},{id:"ch_kids",slug:"kids",name:"Kids Rhymes",category:"kids"},{id:"ch_discovery",slug:"discovery",name:"Discovery & Motivation",category:"discovery"}];
 const STAGES=["research","script","fact_check","specialist_review","storyboard","assets","audio","render","quality_control","human_review","private_upload","publication_review","published"];
 const GATES=["script","specialist","final_video","thumbnail_metadata","publication"];
@@ -13,7 +14,7 @@ const bad=(error,status=400)=>json({error},status);
 export default {async fetch(req,env){
  const u=new URL(req.url),h=cors(req,env);
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:h});
- if(u.pathname==="/api/health"&&req.method==="GET")return json({ok:true,service:"three-channel-media-studio-api",environment:env.APP_ENV||"unknown",productionPaused:paused(env),zeroSpendOnly:env.ZERO_SPEND_ONLY!=="false",databaseConfigured:Boolean(env.DB),mediaStorageConfigured:Boolean(env.MEDIA),timestamp:new Date().toISOString()},200,h);
+ if(u.pathname==="/api/health"&&req.method==="GET")return json({ok:true,service:"three-channel-media-studio-api",environment:env.APP_ENV||"unknown",productionPaused:paused(env),zeroSpendOnly:env.ZERO_SPEND_ONLY!=="false",databaseConfigured:Boolean(env.DB),storage:{mode:"ephemeral_runner_to_youtube_private",persistentMediaBucket:false,optionalArchive:"not_configured"},timestamp:new Date().toISOString()},200,h);
  if(!u.pathname.startsWith("/api/"))return json({error:"NOT_FOUND"},404,h);
  if(!await owner(req,env))return json({error:"UNAUTHORIZED"},401,h);
  const actor="owner";
@@ -63,12 +64,13 @@ export default {async fetch(req,env){
   }
   if(u.pathname==="/api/assets"&&req.method==="POST"){
    const d=await body(req),job=await env.DB.prepare("SELECT id,channel_id FROM production_jobs WHERE id=?").bind(d.jobId).first();if(!job)return bad("JOB_NOT_FOUND");
-   if(typeof d.kind!=="string"||!/^[a-z][a-z0-9_-]{1,40}$/i.test(d.kind)||typeof d.objectKey!=="string"||!d.objectKey.startsWith("jobs/"+job.id+"/")||d.objectKey.includes(".."))return bad("INVALID_ASSET_MANIFEST");
+   if(typeof d.kind!=="string"||!/^[a-z][a-z0-9_-]{1,40}$/i.test(d.kind))return bad("INVALID_ASSET_MANIFEST");
+   let storage;try{storage=validateStorageMetadata({mode:d.storageMode||"ephemeral",ref:d.storageRef??null})}catch{return bad("INVALID_STORAGE_METADATA")}
    if(!Number.isSafeInteger(d.bytes)||d.bytes<1||d.bytes>500000000||typeof d.mimeType!=="string"||d.mimeType.length>120)return bad("INVALID_ASSET_METADATA");
    const id=uuid(),rights=d.rights&&typeof d.rights==="object"?d.rights:{},commercial=rights.commercialUse===true?1:0,status="unknown";
-   await env.DB.prepare("INSERT INTO artifacts(id,job_id,channel_id,kind,object_key,content_hash,mime_type,bytes,metadata_json) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,job.id,job.channel_id,d.kind,d.objectKey,String(d.sha256||"").slice(0,128),d.mimeType,d.bytes,JSON.stringify({uploaded:false,manifestOnly:true})).run();
-   await env.DB.prepare("INSERT INTO asset_rights(id,artifact_id,creator,provider,source_url,license_name,license_url,commercial_use,attribution_required,proof_object_key,status) VALUES(?,?,?,?,?,?,?,?,?,?,?)").bind(uuid(),id,String(rights.creator||"").slice(0,200),String(rights.provider||"").slice(0,120),String(rights.sourceUrl||"").slice(0,1000),String(rights.licenseName||"").slice(0,200),String(rights.licenseUrl||"").slice(0,1000),commercial,rights.attributionRequired===true?1:0,String(rights.proofObjectKey||"").slice(0,500),status).run();
-   await audit(env,actor,"asset.manifest_created","artifact",id,{jobId:job.id,rightsStatus:status});return json({id,jobId:job.id,rightsStatus:status,uploaded:false,note:"Manifest only; media upload is not implemented until private R2 is provisioned."},201,h)
+   await env.DB.prepare("INSERT INTO artifacts(id,job_id,channel_id,kind,storage_mode,storage_ref,content_hash,mime_type,bytes,metadata_json) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id,job.id,job.channel_id,d.kind,storage.storageMode,storage.storageRef,String(d.sha256||"").slice(0,128),d.mimeType,d.bytes,JSON.stringify({durableStorage:storage.durable,retention:storage.durable?"youtube_account":"runner_job_lifetime",manifestOnly:true})).run();
+   await env.DB.prepare("INSERT INTO asset_rights(id,artifact_id,creator,provider,source_url,license_name,license_url,commercial_use,attribution_required,proof_reference,status) VALUES(?,?,?,?,?,?,?,?,?,?,?)").bind(uuid(),id,String(rights.creator||"").slice(0,200),String(rights.provider||"").slice(0,120),String(rights.sourceUrl||"").slice(0,1000),String(rights.licenseName||"").slice(0,200),String(rights.licenseUrl||"").slice(0,1000),commercial,rights.attributionRequired===true?1:0,String(rights.proofReference||"").slice(0,1000),status).run();
+   await audit(env,actor,"asset.manifest_created","artifact",id,{jobId:job.id,rightsStatus:status,storageMode:storage.storageMode});return json({id,jobId:job.id,rightsStatus:status,storageMode:storage.storageMode,durableStorage:storage.durable,note:"Media files are processed on an ephemeral GitHub-hosted runner and the final video is uploaded directly to YouTube as private. D1 stores metadata only."},201,h)
   }
   if(u.pathname==="/api/approvals"&&req.method==="POST"){
    const d=await body(req),job=await env.DB.prepare("SELECT * FROM production_jobs WHERE id=?").bind(d.jobId).first();
@@ -91,8 +93,8 @@ export default {async fetch(req,env){
    const d=await body(req),decision=d.decision,artifact=await env.DB.prepare("SELECT id FROM artifacts WHERE id=?").bind(rightsMatch[1]).first();if(!artifact)return bad("ASSET_NOT_FOUND",404);
    if(!["approved","rejected"].includes(decision)||typeof d.reviewer!=="string"||!d.reviewer.trim())return bad("INVALID_RIGHTS_REVIEW");
    if(decision==="approved"){
-    const r=await env.DB.prepare("SELECT license_name,license_url,source_url,commercial_use,proof_object_key FROM asset_rights WHERE artifact_id=?").bind(artifact.id).first();
-    if(!r||!r.license_name||!r.commercial_use||!r.proof_object_key)return bad("RIGHTS_EVIDENCE_INCOMPLETE",409);
+    const r=await env.DB.prepare("SELECT license_name,license_url,source_url,commercial_use,proof_reference FROM asset_rights WHERE artifact_id=?").bind(artifact.id).first();
+    if(!r||!r.license_name||!r.commercial_use||!r.proof_reference)return bad("RIGHTS_EVIDENCE_INCOMPLETE",409);
    }
    await env.DB.prepare("UPDATE asset_rights SET status=?,reviewed_by=?,reviewed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE artifact_id=?").bind(decision,d.reviewer.trim().slice(0,120),artifact.id).run();
    await audit(env,actor,"asset.rights_reviewed","artifact",artifact.id,{decision,reviewer:d.reviewer.trim()});return json({artifactId:artifact.id,decision},200,h)
