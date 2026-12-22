@@ -12,4 +12,4 @@ ALLOWED_ORIGINS = "http://localhost:8788"
 [[d1_databases]]
 binding = "DB"
 database_name = "three-channel-media-studio"
-database_id = "REPLACE_AFTER_CREATING_D1"
+database_id = "4049e578-6461-4c29-bc57-5dc15925304c"
