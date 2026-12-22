@@ -45,7 +45,7 @@ export default {async fetch(req,env){
  if(!u.pathname.startsWith("/api/"))return json({error:"NOT_FOUND"},404,h);
  if(!await owner(req,env))return json({error:"UNAUTHORIZED"},401,h);
  const actor="owner";
- const known=["/api/channels","/api/status","/api/jobs","/api/ideas","/api/assets","/api/approvals","/api/claims","/api/research/validate","/api/publications/reconcile","/api/quotas","/api/audit","/api/youtube/oauth/start","/api/youtube/connections","/api/youtube/access-token","/api/youtube/disconnect"].includes(u.pathname)||/^\/api\/jobs\/[a-f0-9-]+$/i.test(u.pathname)||/^\/api\/assets\/[a-f0-9-]+\/rights-review$/i.test(u.pathname);
+ const known=["/api/channels","/api/status","/api/jobs","/api/ideas","/api/assets","/api/approvals","/api/claims","/api/research/validate","/api/publications/reconcile","/api/quotas","/api/audit","/api/youtube/oauth/start","/api/youtube/connections","/api/youtube/access-token","/api/youtube/disconnect"].includes(u.pathname)||/^\/api\/jobs\/[a-f0-9-]+$/i.test(u.pathname)||/^\/api\/ideas\/[a-f0-9-]+\/research$/i.test(u.pathname)||/^\/api\/assets\/[a-f0-9-]+\/rights-review$/i.test(u.pathname);
  if(!known)return json({error:"NOT_FOUND"},404,h);
  if(["POST","PATCH"].includes(req.method)&&Number(req.headers.get("Content-Length")||0)>32768)return bad("BODY_TOO_LARGE",413);
  try{
@@ -135,6 +135,18 @@ export default {async fetch(req,env){
    if(["completed"].includes(state)&&stage!=="published")return bad("CANNOT_COMPLETE_BEFORE_PUBLICATION");
    await env.DB.prepare("UPDATE production_jobs SET state=?,stage=?,error_code=?,error_message=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(state,stage,d.errorCode||null,d.errorMessage||null,id).run();
    await audit(env,actor,"job.updated","production_job",id,{state,stage});return json({id,state,stage},200,h)
+  }
+  const researchMatch=u.pathname.match(/^\/api\/ideas\/([a-f0-9-]+)\/research$/i);
+  if(researchMatch&&req.method==="POST"){
+   const d=await body(req,32768);let dossier;
+   try{dossier=validateResearchDossier(d)}catch(error){return bad(error.message||"INVALID_RESEARCH_DOSSIER",422,h)}
+   const idea=await env.DB.prepare("SELECT i.id,c.slug channel FROM ideas i JOIN channels c ON c.id=i.channel_id WHERE i.id=?").bind(researchMatch[1]).first();
+   if(!idea)return bad("IDEA_NOT_FOUND",404);
+   if(idea.channel!==dossier.channel)return bad("RESEARCH_CHANNEL_MISMATCH",409);
+   const score=scoreResearchDossier(dossier);
+   await env.DB.prepare("UPDATE ideas SET research_json=?,score=?,status='researched',updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(JSON.stringify(dossier),score,idea.id).run();
+   await audit(env,actor,"idea.research_saved","idea",idea.id,{channel:idea.channel,score,claimCount:dossier.claimCount,evidenceCount:dossier.evidenceCount});
+   return json({ideaId:idea.id,status:"researched",score,claimCount:dossier.claimCount,evidenceCount:dossier.evidenceCount,requiresHumanReview:true},200,h)
   }
   if(u.pathname==="/api/ideas"&&req.method==="GET"){
    const channel=u.searchParams.get("channel"),q=channel?env.DB.prepare("SELECT i.*,c.slug channel FROM ideas i JOIN channels c ON c.id=i.channel_id WHERE c.slug=? ORDER BY i.created_at DESC LIMIT 100").bind(channel):env.DB.prepare("SELECT i.*,c.slug channel FROM ideas i JOIN channels c ON c.id=i.channel_id ORDER BY i.created_at DESC LIMIT 100"),r=await q.all();return json({ideas:r.results||[]},200,h)
