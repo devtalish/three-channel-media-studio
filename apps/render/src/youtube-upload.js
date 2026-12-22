@@ -5,7 +5,7 @@ import {beginResumableUpload} from "../../api/src/youtube.js";
 export async function uploadVideoResumable({accessToken,filePath,metadata,contentType="video/mp4",chunkSize=8*1024*1024,fetchImpl=fetch}) {
   if(!Number.isSafeInteger(chunkSize)||chunkSize<256*1024||chunkSize%(256*1024)!==0)throw new TypeError("INVALID_UPLOAD_CHUNK_SIZE");
   const info=await stat(filePath);
-  if(!info.isFile()||!Number.isSafeInteger(info.size)||info.size<1)throw new TypeError("INVALID_VIDEO_FILE");
+  if(!info.isFile()||!Number.isSafeInteger(info.size)||info.size<1||info.size>1500*1024*1024)throw new TypeError("INVALID_VIDEO_FILE");
   const {uploadUrl}=await beginResumableUpload({accessToken,metadata,contentType,contentLength:info.size,fetchImpl});
   const file=await open(filePath,"r");
   try{
