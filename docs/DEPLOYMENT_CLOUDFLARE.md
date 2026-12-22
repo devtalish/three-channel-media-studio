@@ -20,7 +20,7 @@ Open GitHub → Actions → Manual Cloudflare deployment → Run workflow. Selec
 
 ## After deployment
 - Set/check Worker secret `OWNER_API_TOKEN`.
-- Open the Worker `/api/health` endpoint and confirm `productionPaused=true`, `zeroSpendOnly=true`, `databaseConfigured=true`.
+- Open the Worker `/api/health` endpoint and confirm `productionPaused=true`, `zeroSpendOnly=true`, `databaseConfigured=true`, and storage mode `ephemeral_runner_to_youtube_private`.
 - Open the Pages URL, connect with Worker URL and owner token, and confirm the channel registry.
 - Verify logs and billing/usage dashboards.
-- Do not unpause production. YouTube OAuth, R2, queues, render capacity and end-to-end checks remain separate phases.
+- No R2 bucket or payment method is needed. Do not unpause production. YouTube OAuth, render workflow, storage lifecycle and end-to-end checks remain separate phases.
