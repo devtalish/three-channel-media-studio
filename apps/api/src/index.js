@@ -1,4 +1,5 @@
 import {validateStorageMetadata} from "./storage.js";
+import {assertTransition} from "./pipeline.js";
 const CHANNELS=[{id:"ch_islamic",slug:"islamic",name:"Islamic Documentaries",category:"islamic"},{id:"ch_kids",slug:"kids",name:"Kids Rhymes",category:"kids"},{id:"ch_discovery",slug:"discovery",name:"Discovery & Motivation",category:"discovery"}];
 const STAGES=["research","script","fact_check","specialist_review","storyboard","assets","audio","render","quality_control","human_review","private_upload","publication_review","published"];
 const GATES=["script","specialist","final_video","thumbnail_metadata","publication"];
@@ -48,7 +49,14 @@ export default {async fetch(req,env){
    const d=await body(req,8192),id=jobMatch[1],job=await env.DB.prepare("SELECT * FROM production_jobs WHERE id=?").bind(id).first();if(!job)return bad("JOB_NOT_FOUND",404);
    if(d.stage&&!STAGES.includes(d.stage))return bad("INVALID_STAGE");
    if(d.state&&!["queued","running","paused","failed","completed","needs_review"].includes(d.state))return bad("INVALID_STATE");
-   if(d.stage==="published"){const p=await env.DB.prepare("SELECT COUNT(*) count FROM approvals WHERE job_id=? AND gate='publication' AND decision='approved'").bind(id).first();if(!p?.count)return bad("PUBLICATION_APPROVAL_REQUIRED",409)}
+   if(d.stage&&d.stage!==job.stage){
+    const channel=(await env.DB.prepare("SELECT slug FROM channels WHERE id=?").bind(job.channel_id).first())?.slug;
+    const prior=await env.DB.prepare("SELECT gate,decision FROM approvals WHERE job_id=?").bind(id).all();
+    const approvals=(prior.results||[]).filter(x=>x.decision==="approved").map(x=>x.gate);
+    const rights=await env.DB.prepare("SELECT COUNT(*) total,SUM(CASE WHEN ar.status='approved' THEN 1 ELSE 0 END) approved FROM artifacts a LEFT JOIN asset_rights ar ON ar.artifact_id=a.id WHERE a.job_id=?").bind(id).first();
+    const rightsCleared=Boolean(rights?.total)&&(rights.approved||0)===rights.total;
+    try{assertTransition({from:job.stage,to:d.stage,channel,approvals,rightsCleared,globalPaused:paused(env)})}catch(e){return bad(e.message,409)}
+   }
    const state=d.state||job.state,stage=d.stage||job.stage;
    if(["completed"].includes(state)&&stage!=="published")return bad("CANNOT_COMPLETE_BEFORE_PUBLICATION");
    await env.DB.prepare("UPDATE production_jobs SET state=?,stage=?,error_code=?,error_message=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(state,stage,d.errorCode||null,d.errorMessage||null,id).run();
