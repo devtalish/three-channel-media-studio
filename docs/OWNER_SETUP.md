@@ -16,7 +16,7 @@ Do not send secrets in chat or commit them.
 ## 2. Cloudflare control plane
 1. Create D1 database `three-channel-media-studio`; copy its UUID into `apps/api/wrangler.toml`.
 2. Create Pages project `three-channel-media-studio-dashboard`.
-3. Create a narrowly scoped API token for Worker, D1 and Pages deployment.
+3. Create a custom API token with Workers Editor scoped to the existing Worker, D1 Edit, and Pages Write. Create a placeholder Worker named `three-channel-media-studio-api` in the dashboard first so the token does not need broad Workers Admin permission. Do not grant R2, DNS, billing or Global API Key access.
 4. Deploy only after the database ID and exact Pages origin are set.
 5. Set Worker secret `OWNER_API_TOKEN` to a high-entropy random value. Store the same value in GitHub as `STUDIO_OWNER_API_TOKEN`.
 6. Set Worker variable `DASHBOARD_ORIGIN` to the exact HTTPS Pages URL and `ALLOWED_ORIGINS` to that same origin.
