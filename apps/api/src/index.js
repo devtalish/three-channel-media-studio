@@ -1,11 +1,13 @@
 import {validateStorageMetadata} from "./storage.js";
 import {assertTransition} from "./pipeline.js";
+import {createAuthorizationUrl,exchangeAuthorizationCode,refreshAccessToken,fetchAuthorizedYouTubeChannel,encryptSecret,decryptSecret} from "./oauth.js";
 const CHANNELS=[{id:"ch_islamic",slug:"islamic",name:"Islamic Documentaries",category:"islamic"},{id:"ch_kids",slug:"kids",name:"Kids Rhymes",category:"kids"},{id:"ch_discovery",slug:"discovery",name:"Discovery & Motivation",category:"discovery"}];
 const STAGES=["research","script","fact_check","specialist_review","storyboard","assets","audio","render","quality_control","human_review","private_upload","publication_review","published"];
 const GATES=["script","specialist","final_video","thumbnail_metadata","publication"];
 const json=(data,status=200,headers={})=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...headers}});
 const paused=env=>env.GLOBAL_PAUSED!=="false";
 const uuid=()=>crypto.randomUUID();
+async function sha256Hex(value){const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value));return [...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 async function equalSecret(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length>512||b.length>512)return false;const e=new TextEncoder();const [x,y]=await Promise.all([crypto.subtle.digest("SHA-256",e.encode(a)),crypto.subtle.digest("SHA-256",e.encode(b))]);const A=new Uint8Array(x),B=new Uint8Array(y);let d=0;for(let i=0;i<A.length;i++)d|=A[i]^B[i];return d===0}
 function cors(req,env){const origin=req.headers.get("Origin")||"",allowed=(env.ALLOWED_ORIGINS||"").split(",").map(x=>x.trim()).filter(Boolean),h={Vary:"Origin"};if(origin&&allowed.includes(origin)){h["Access-Control-Allow-Origin"]=origin;h["Access-Control-Allow-Headers"]="Authorization, Content-Type, Idempotency-Key";h["Access-Control-Allow-Methods"]="GET, POST, PATCH, OPTIONS";h["Access-Control-Max-Age"]="600"}return h}
 async function owner(req,env){const m=(req.headers.get("Authorization")||"").match(/^Bearer\s+(.+)$/i);return Boolean(env.OWNER_API_TOKEN&&m&&await equalSecret(m[1],env.OWNER_API_TOKEN))}
@@ -16,13 +18,61 @@ export default {async fetch(req,env){
  const u=new URL(req.url),h=cors(req,env);
  if(req.method==="OPTIONS")return new Response(null,{status:204,headers:h});
  if(u.pathname==="/api/health"&&req.method==="GET")return json({ok:true,service:"three-channel-media-studio-api",environment:env.APP_ENV||"unknown",productionPaused:paused(env),zeroSpendOnly:env.ZERO_SPEND_ONLY!=="false",databaseConfigured:Boolean(env.DB),storage:{mode:"ephemeral_runner_to_youtube_private",persistentMediaBucket:false,optionalArchive:"not_configured"},timestamp:new Date().toISOString()},200,h);
+ if(u.pathname==="/oauth/youtube/callback"&&req.method==="GET"){
+  if(!env.DB||!env.GOOGLE_CLIENT_ID||!env.GOOGLE_CLIENT_SECRET||!env.GOOGLE_REDIRECT_URI||!env.OAUTH_ENCRYPTION_KEY||!env.DASHBOARD_ORIGIN)return json({error:"YOUTUBE_OAUTH_NOT_CONFIGURED"},503,h);
+  const dashboard=new URL(env.DASHBOARD_ORIGIN);if(dashboard.protocol!=="https:")return bad("DASHBOARD_ORIGIN_MUST_USE_HTTPS",500);
+  const finish=(result,channel="")=>{const target=new URL("/",dashboard);target.searchParams.set("youtube",result);if(channel)target.searchParams.set("channel",channel);return Response.redirect(target.toString(),302)};
+  if(u.searchParams.has("error"))return finish("cancelled");
+  const state=u.searchParams.get("state")||"",code=u.searchParams.get("code")||"";
+  if(state.length<32||!code)return finish("invalid_callback");
+  const stateHash=await sha256Hex(state),pending=await env.DB.prepare("SELECT channel_id,expires_at FROM oauth_states WHERE state_hash=?").bind(stateHash).first();
+  if(!pending||Date.parse(pending.expires_at)<Date.now())return finish("expired_state");
+  await env.DB.prepare("DELETE FROM oauth_states WHERE state_hash=?").bind(stateHash).run();
+  try{
+   const token=await exchangeAuthorizationCode({code,clientId:env.GOOGLE_CLIENT_ID,clientSecret:env.GOOGLE_CLIENT_SECRET,redirectUri:env.GOOGLE_REDIRECT_URI});
+   const channel=await fetchAuthorizedYouTubeChannel(token.access_token);
+   const existing=await env.DB.prepare("SELECT refresh_token_ciphertext FROM oauth_credentials WHERE channel_id=?").bind(pending.channel_id).first();
+   const refreshCipher=token.refresh_token?await encryptSecret(token.refresh_token,env.OAUTH_ENCRYPTION_KEY):existing?.refresh_token_ciphertext;
+   if(!refreshCipher)throw new Error("GOOGLE_REFRESH_TOKEN_MISSING");
+   const accessCipher=await encryptSecret(token.access_token,env.OAUTH_ENCRYPTION_KEY),expiresAt=new Date(Date.now()+Number(token.expires_in)*1000).toISOString();
+   await env.DB.prepare("INSERT INTO oauth_credentials(channel_id,youtube_channel_id,youtube_channel_title,access_token_ciphertext,refresh_token_ciphertext,scope,access_token_expires_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(channel_id) DO UPDATE SET youtube_channel_id=excluded.youtube_channel_id,youtube_channel_title=excluded.youtube_channel_title,access_token_ciphertext=excluded.access_token_ciphertext,refresh_token_ciphertext=excluded.refresh_token_ciphertext,scope=excluded.scope,access_token_expires_at=excluded.access_token_expires_at,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')").bind(pending.channel_id,channel.channelId,channel.title,accessCipher,refreshCipher,String(token.scope||""),expiresAt).run();
+   await audit(env,"owner","youtube.connected","youtube_channel",channel.channelId,{internalChannelId:pending.channel_id});
+   return finish("connected",pending.channel_id);
+  }catch(error){await audit(env,"owner","youtube.connection_failed","channel",pending.channel_id,{reason:String(error.message||"OAUTH_ERROR").slice(0,100)});return finish("connection_failed",pending.channel_id)}
+ }
  if(!u.pathname.startsWith("/api/"))return json({error:"NOT_FOUND"},404,h);
  if(!await owner(req,env))return json({error:"UNAUTHORIZED"},401,h);
  const actor="owner";
- const known=["/api/channels","/api/status","/api/jobs","/api/ideas","/api/assets","/api/approvals","/api/claims","/api/quotas","/api/audit"].includes(u.pathname)||/^\/api\/jobs\/[a-f0-9-]+$/i.test(u.pathname)||/^\/api\/assets\/[a-f0-9-]+\/rights-review$/i.test(u.pathname);
+ const known=["/api/channels","/api/status","/api/jobs","/api/ideas","/api/assets","/api/approvals","/api/claims","/api/quotas","/api/audit","/api/youtube/oauth/start","/api/youtube/connections","/api/youtube/access-token","/api/youtube/disconnect"].includes(u.pathname)||/^\/api\/jobs\/[a-f0-9-]+$/i.test(u.pathname)||/^\/api\/assets\/[a-f0-9-]+\/rights-review$/i.test(u.pathname);
  if(!known)return json({error:"NOT_FOUND"},404,h);
  if(["POST","PATCH"].includes(req.method)&&Number(req.headers.get("Content-Length")||0)>32768)return bad("BODY_TOO_LARGE",413);
  try{
+  if(u.pathname==="/api/youtube/oauth/start"&&req.method==="POST"){
+   const d=await body(req),channel=CHANNELS.find(x=>x.slug===d.channel);
+   if(!channel)return bad("INVALID_CHANNEL");
+   if(!env.GOOGLE_CLIENT_ID||!env.GOOGLE_REDIRECT_URI)return json({error:"YOUTUBE_OAUTH_NOT_CONFIGURED"},503,h);
+   let authorizationUrl;try{const state=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");authorizationUrl=createAuthorizationUrl({clientId:env.GOOGLE_CLIENT_ID,redirectUri:env.GOOGLE_REDIRECT_URI,state,scopes:["https://www.googleapis.com/auth/youtube.upload","https://www.googleapis.com/auth/youtube.readonly"]});await env.DB.prepare("INSERT INTO oauth_states(state_hash,channel_id,expires_at) VALUES(?,?,?)").bind(await sha256Hex(state),channel.id,new Date(Date.now()+10*60*1000).toISOString()).run();return json({authorizationUrl,expiresInSeconds:600},200,h)}catch(error){return bad(error.message,400)}
+  }
+  if(u.pathname==="/api/youtube/connections"&&req.method==="GET"){
+   const r=await env.DB.prepare("SELECT c.slug,c.name,o.youtube_channel_id,o.youtube_channel_title,o.connected_at,o.access_token_expires_at FROM channels c LEFT JOIN oauth_credentials o ON o.channel_id=c.id ORDER BY c.slug").all();return json({connections:r.results||[]},200,h)
+  }
+  if(u.pathname==="/api/youtube/access-token"&&req.method==="POST"){
+   if(!env.GOOGLE_CLIENT_ID||!env.GOOGLE_CLIENT_SECRET||!env.OAUTH_ENCRYPTION_KEY)return json({error:"YOUTUBE_OAUTH_NOT_CONFIGURED"},503,h);
+   const d=await body(req),channel=CHANNELS.find(x=>x.slug===d.channel);if(!channel)return bad("INVALID_CHANNEL");
+   const saved=await env.DB.prepare("SELECT * FROM oauth_credentials WHERE channel_id=?").bind(channel.id).first();if(!saved)return bad("YOUTUBE_CHANNEL_NOT_CONNECTED",404);
+   let accessToken,expiresAt=Date.parse(saved.access_token_expires_at);
+   if(expiresAt>Date.now()+120000){accessToken=await decryptSecret(saved.access_token_ciphertext,env.OAUTH_ENCRYPTION_KEY)}
+   else{
+    const refresh=await decryptSecret(saved.refresh_token_ciphertext,env.OAUTH_ENCRYPTION_KEY),token=await refreshAccessToken({refreshToken:refresh,clientId:env.GOOGLE_CLIENT_ID,clientSecret:env.GOOGLE_CLIENT_SECRET});
+    accessToken=token.access_token;expiresAt=Date.now()+Number(token.expires_in)*1000;
+    await env.DB.prepare("UPDATE oauth_credentials SET access_token_ciphertext=?,access_token_expires_at=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE channel_id=?").bind(await encryptSecret(accessToken,env.OAUTH_ENCRYPTION_KEY),new Date(expiresAt).toISOString(),channel.id).run();
+   }
+   return json({accessToken,expiresAt:new Date(expiresAt).toISOString(),youtubeChannelId:saved.youtube_channel_id,youtubeChannelTitle:saved.youtube_channel_title},200,h)
+  }
+  if(u.pathname==="/api/youtube/disconnect"&&req.method==="POST"){
+   const d=await body(req),channel=CHANNELS.find(x=>x.slug===d.channel);if(!channel)return bad("INVALID_CHANNEL");
+   await env.DB.prepare("DELETE FROM oauth_credentials WHERE channel_id=?").bind(channel.id).run();await audit(env,actor,"youtube.disconnected","channel",channel.id,{});return json({channel:d.channel,connected:false},200,h)
+  }
   if(u.pathname==="/api/channels"&&req.method==="GET"){if(!env.DB)return json({channels:CHANNELS.map(c=>({...c,timezone:"Asia/Karachi",enabled:0,publishing_enabled:0})),database:"not_configured"},200,h);const r=await env.DB.prepare("SELECT id,slug,name,category,timezone,enabled,publishing_enabled FROM channels ORDER BY slug").all();return json({channels:r.results||[]},200,h)}
   if(u.pathname==="/api/jobs"&&req.method==="POST"&&paused(env))return json({error:"PRODUCTION_PAUSED",message:"Production is paused by default."},423,h);
   if(!env.DB)return json({error:"DATABASE_NOT_CONFIGURED"},503,h);
