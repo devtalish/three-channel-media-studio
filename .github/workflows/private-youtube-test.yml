@@ -1,0 +1,68 @@
+name: Private YouTube test upload
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Choose the connected YouTube channel"
+        required: true
+        type: choice
+        options: [islamic, kids, discovery]
+      confirm_private_upload:
+        description: "I understand this creates a PRIVATE test video on the selected channel"
+        required: true
+        type: choice
+        default: "no"
+        options: ["no", "yes"]
+permissions:
+  contents: read
+concurrency:
+  group: private-youtube-test-${{ inputs.channel }}
+  cancel-in-progress: false
+jobs:
+  private-test:
+    if: ${{ inputs.confirm_private_upload == 'yes' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      STUDIO_API_URL: ${{ secrets.STUDIO_API_URL }}
+      STUDIO_OWNER_API_TOKEN: ${{ secrets.STUDIO_OWNER_API_TOKEN }}
+      CHANNEL_SLUG: ${{ inputs.channel }}
+      MANIFEST_PATH: channels/${{ inputs.channel }}/test-upload.json
+      VIDEO_FILE: apps/render/output/test-upload.mp4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate secrets and manifest
+        run: |
+          set -euo pipefail
+          test -n "$STUDIO_API_URL" || { echo "Missing STUDIO_API_URL repository secret"; exit 1; }
+          test -n "$STUDIO_OWNER_API_TOKEN" || { echo "Missing STUDIO_OWNER_API_TOKEN repository secret"; exit 1; }
+          case "$STUDIO_API_URL" in https://*) ;; *) echo "STUDIO_API_URL must use HTTPS"; exit 1;; esac
+          test -s "$MANIFEST_PATH"
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+      - name: Render selected channel test video
+        working-directory: apps/render
+        env:
+          MANIFEST_PATH: ../../${{ env.MANIFEST_PATH }}
+        run: |
+          set -euo pipefail
+          node src/cli.js "$MANIFEST_PATH" output
+          title="$(node -e 'const m=require(process.argv[1]); console.log(m.title)' "$MANIFEST_PATH")"
+          safe="$(printf '%s' "$title" | sed -E 's/[^a-zA-Z0-9_-]+/-/g;s/^-+|-+$//')"
+          echo "VIDEO_FILE=output/$safe.mp4" >> "$GITHUB_ENV"
+      - name: Upload privately to the selected YouTube channel
+        working-directory: apps/render
+        env:
+          MANIFEST_PATH: ../../${{ env.MANIFEST_PATH }}
+          VIDEO_FILE: ${{ env.VIDEO_FILE }}
+        run: node src/upload-cli.js
+      - name: Clean temporary media
+        if: always()
+        run: rm -rf apps/render/output apps/render/.render-job-*
