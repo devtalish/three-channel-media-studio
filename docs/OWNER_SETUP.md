@@ -31,7 +31,7 @@ Do not send secrets in chat or commit them.
 7. Pages will automatically deploy dashboard updates from the GitHub main branch. The Worker deployment remains a separate manual action.
 
 ## 4. Google Cloud / YouTube OAuth (after Worker and Pages are deployed)
-1. Create a Google Cloud project and enable YouTube Data API v3.
+1. Create a Google Cloud project and enable **YouTube Data API v3** and **YouTube Analytics API**.
 2. Configure the OAuth consent screen. Add your Google account as a test user if the app is in testing mode.
 3. Create an OAuth Client ID of type **Web application**.
 4. Under Authorized JavaScript origins, add the exact HTTPS Pages dashboard origin (hostname only, no path).
@@ -39,7 +39,7 @@ Do not send secrets in chat or commit them.
 6. In Worker variables, set `GOOGLE_CLIENT_ID`, `GOOGLE_REDIRECT_URI`, and `DASHBOARD_ORIGIN`.
 7. Set Worker secrets `GOOGLE_CLIENT_SECRET` and `OAUTH_ENCRYPTION_KEY`. The encryption key must be a long random value (at least 32 characters); never commit it or paste it into chat.
 8. Connect each YouTube channel separately from the dashboard. Carefully verify the displayed channel title and ID; disconnect immediately if it is not the intended channel.
-9. The first integration requests upload and read-only channel identity scopes. Analytics authorization can be added separately later.
+9. The OAuth flow requests upload, read-only channel identity and YouTube Analytics read-only scopes. Reconnect after adding the Analytics API if Google asks for renewed consent.
 10. Start with private uploads. The test-upload workflow cannot publish publicly.
 
 ## 5. Private upload test (only after OAuth works)
